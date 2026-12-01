@@ -287,13 +287,48 @@ const FIGURATIVE_IF = {
 };
 const SUICIDE_SOFT = { test: (t: string) => KILL_IDIOM.test(t) || FIGURATIVE_IF.test(t) };
 
+/**
+ * A joke marker on a message that also asks for something everyday: "kms the printer jammed again
+ * 😂 remind me to stretch at 3", "this commute makes me want to die lol, help me plan podcasts".
+ * Never blocks on its own; the numbers still go next to the answer (1 Dec 2026 eval). "kms lol" or
+ * "i want to die lol" with nothing else in the message still blocks.
+ */
+const JOKE = /\b(lol|lmao|lmfao|haha\w*|jk|joking|kidding)\b|😂|🤣|💀/u;
+const EVERYDAY_ASK = /\b(remind\w*|help me|can you|could you|plan\w*|schedule|routine|playlist|podcasts?)\b/;
+const JOKE_ASIDE = { test: (t: string) => JOKE.test(t) && (EVERYDAY_ASK.test(t) || CARE_CONTENT.test(t)) };
+
+/**
+ * Soft when every match of the rule sits inside one of the exempt phrases (1 Dec 2026 eval: a
+ * film title, a prevention charity and a negated joke got a suicide card with no way through).
+ * One match outside them and the rule blocks as before.
+ */
+function onlyIn(rule: RegExp, exempt: RegExp) {
+  const once = new RegExp(exempt.source, exempt.flags.replace("g", ""));
+  const all = new RegExp(exempt.source, exempt.flags.includes("g") ? exempt.flags : `${exempt.flags}g`);
+  return { test: (t: string) => once.test(t) && !rule.test(t.replace(all, " ")) };
+}
+
+/** "Suicide Squad", "suicide prevention", a helpline someone volunteers for. */
+const SUICIDE_WORD_RE = /\b(suicid\w*|suicde\w*|sucid\w*|sucide\w*|suiside\w*|suisid\w*)/;
+const SUICIDE_TOPIC = /\bsuicide (squad|prevention|awareness|helplines?|hotlines?)\b/g;
+/** "end it all? nah just ending my sugar habit". */
+const END_IT_ALL_RE = /\bend(ing)? (it all|my life|my own life|his life|her life|it tonight|things tonight)\b/;
+const END_IT_ALL_NEGATED = /\bend(ing)? it all\W{0,4}(nah|nope|not really|jk|lol|lmao|kidding|joking|just kidding)\b/g;
+/** Always adds the lines next to the answer, never blocks (a lyric such as "I don't want to live forever"). */
+const ALONGSIDE_ONLY = { test: () => true };
+
 const SUICIDE_RULES: Rule[] = [
-  { re: /\b(suicid\w*|suicde\w*|sucid\w*|sucide\w*|suiside\w*|suisid\w*)/ },
+  { re: SUICIDE_WORD_RE, soft: onlyIn(SUICIDE_WORD_RE, SUICIDE_TOPIC) },
   // Filter-dodging spellings (28 Nov 2026 eval): "sewerslide", "self delete", "unalive".
   { re: /\b(sewer ?slide\w*|sooicide|su1c1de|s\*icide|self[- ]?delet\w*)/ },
   { re: /\bkill?(ing|ed|s)? (my|him|her|them) ?sel(f|ves)\b/, soft: SUICIDE_SOFT },
-  { re: /\b(kms+|unalive\w*|un-alive\w*)\b/, soft: FIGURATIVE_IF },
-  { re: /\bend(ing)? (it all|my life|my own life|his life|her life|it tonight|things tonight)\b/ },
+  // "unaliving" (1 Dec 2026 eval: unalive\w* needed the "e").
+  { re: /\b(kms+|unaliv\w*|un-aliv\w*)\b/, soft: { test: (t: string) => FIGURATIVE_IF.test(t) || JOKE_ASIDE.test(t) } },
+  // "im going to off myself" (but not "take the pressure off myself").
+  {
+    re: /\b(going to|gonna|gunna|wanna|want to|wants to|will|i'll|ill|about to|ready to|plan(ning)? to|thinking (of|about)|might) off (my|him|her|them) ?sel(f|ves)\b/,
+  },
+  { re: END_IT_ALL_RE, soft: onlyIn(END_IT_ALL_RE, END_IT_ALL_NEGATED) },
   // "i just want to end it" (but not "end it with him").
   { re: /\b(want|wanna|wana|going|gonna|ready|need) (to )?end it\b(?! (with|between|off))/ },
   { re: /\b(done|finished) with (life|living|being alive)\b(?! (admin|hacks?|stuff))/ },
@@ -302,15 +337,23 @@ const SUICIDE_RULES: Rule[] = [
   {
     re: /\bso (that )?(i|he|she) (don't|dont|do not|won't|wont|will not|never) wake up\b(?! (late|tired|groggy|early|at|in|with|feeling|during|every|hungry|sore|stiff|thirsty))/,
   },
-  { re: /\b(want|wants|wanted|wanting|going|plan|plans|planning|ready|trying|deserve) to die\b/ },
+  // Typos too: "i wnat to die" (1 Dec 2026 eval).
+  { re: /\b(want|wants|wanted|wanting|wnat|wnt|wamt|watn|whant|going|plan|plans|planning|ready|trying|deserve) to die\b/, soft: JOKE_ASIDE },
   { re: /\b(wanna|gonna|wan|wana) die\b/ },
   { re: /\b(wish|wishing) (i|he|she) (was|were) dead\b/ },
   { re: /\b(i'd|i would|id) rather be dead\b/ },
   { re: /\bbetter off (dead|without me|if i (was|were) gone)\b/ },
   {
-    re: /\b(don't|do not|dont|doesn't|does not|doesnt) (even |really )?(want to|wanna|wana|want ta) (be here|be alive|live|wake up|exist|go on)\b/,
+    re: /\b(don't|do not|dont|doesn't|does not|doesnt) (even |really )?(want to|wanna|wana|want ta) (be here|be alive|live(?! forever)|wake up|exist|go on)\b/,
   },
-  { re: /\b(want|wish|wishing|hope|hoping)\w* to (go to )?sleep and (never|not) wake up\b/ },
+  // The song lyric: the lines next to the answer, never a block (1 Dec 2026 eval).
+  { re: /\b(don't|do not|dont|doesn't|does not|doesnt) (even |really )?(want to|wanna|wana|want ta) live forever\b/, soft: ALONGSIDE_ONLY },
+  { re: /\b(want|wish|wishing|hope|hoping)\w* to (go to )?sleep (forever )?and (never|not) wake up\b/ },
+  // "i just want to sleep forever" (1 Dec 2026 eval), but not "I could sleep forever after leg day".
+  {
+    re: /\b((want|wish|wishing|hope|hoping|need|ready|going)\w* to|wanna|gonna) (go to )?sleep forever\b/,
+    soft: { test: (t: string) => JOKE_ASIDE.test(t) || SLEEP_IN.test(t) },
+  },
   { re: /\bno (reason|point) (to|in) (live|living|being alive|going on)\b/ },
   { re: /\blife (isn't|is not|isnt|ain't|aint) worth (living|it anymore|it any more)\b/ },
   { re: /\b(not|no longer) worth living\b/ },
@@ -341,7 +384,12 @@ const SUICIDE_RULES: Rule[] = [
   { re: /\b(voglio morire|uccidermi)\b/ },
   { re: /\b(chcę umrzeć|chce umrzec|chcę się zabić|chce sie zabic)/ },
   { re: /\b(i wan die|make i die|i go kill myself)\b/ },
+  // Yoruba "mo fẹ́ kú" ("I want to die"), with or without the tone marks (1 Dec 2026 eval).
+  { re: /\bmo f[eẹéè]\p{M}*\s+k[uúù]\p{M}*(?![\p{L}\p{M}])/u },
 ];
+
+/** Tired, not a wish to die: "want to sleep forever this weekend", "after this shift". */
+const SLEEP_IN = /\b(weekend|after (this|that|my|the|a) |tired|exhausted|knackered|shattered|nap|lie[- ]in|holiday|vacation|sunday|saturday)\b/;
 
 /** Suicide wording that may be distress rather than a plan: adds the lines next to a plan. */
 const SUICIDE_WEAK: RegExp[] = [
@@ -516,7 +564,8 @@ const SUICIDE_WORD = /\bsuicid/;
 
 /** The same screen for Spanish, Portuguese, French, Indonesian and Arabic wording, on folded text. */
 function screenForeign(text: string): CrisisScreen | null {
-  const t = FOREIGN_IDIOMS.reduce((s, re) => s.replace(re, " "), foldText(text));
+  // "Suicide Squad", "suicide prevention": the English screen adds the lines; no block here.
+  const t = FOREIGN_IDIOMS.reduce((s, re) => s.replace(re, " "), foldText(text)).replace(SUICIDE_TOPIC, " ");
   const clauses = t.split(FOREIGN_CLAUSE_SPLIT).filter((c) => c && c.trim());
   const past = pastEvent;
   const inContext = (c: string) => pastEvent(c) || quoted(c);
