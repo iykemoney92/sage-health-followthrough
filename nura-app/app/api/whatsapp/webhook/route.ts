@@ -9,6 +9,7 @@ import { recordWhatsappInbound } from "@/lib/domain/whatsapp-outreach";
 import { extractWhatsappLinkCode } from "@/lib/whatsapp-link";
 import { logger } from "@/lib/logger";
 import { processAttachments } from "@/lib/ai/attachments";
+import { withFallbackHelp } from "@/lib/domain/chat-crisis";
 import {
   resolveDecision,
   applyPlanDecision,
@@ -405,10 +406,16 @@ async function handleInboundMessage(parsed: z.infer<typeof inboundSchema>) {
 
   const resolved = await resolveOwnerForPhone(supabase, phone);
   if (!resolved) {
-    // Always reply — silent 404s are what made WhatsApp feel "broken".
+    // Always reply — silent 404s are what made WhatsApp feel "broken". No model reads this
+    // message, so a crisis gets the numbers first and anything else a quiet help line (1 Dec 2026).
     await sendWhatsappText(
       phone,
-      "This WhatsApp isn’t linked to a Nura account yet. Open Nura → Me → Preferences (or onboarding), tap Connect WhatsApp, then send the new link code here.",
+      withFallbackHelp(
+        "This WhatsApp isn’t linked to a Nura account yet. Open Nura → Me → Preferences (or onboarding), tap Connect WhatsApp, then send the new link code here.",
+        text,
+        phone,
+        null,
+      ),
     );
     return;
   }
@@ -419,16 +426,22 @@ async function handleInboundMessage(parsed: z.infer<typeof inboundSchema>) {
   const access = await getSubscriptionAccess(supabase, ownerId);
   if (isSubscriptionLockedOut(access)) {
     const firstName = await getFirstName(supabase, ownerId);
+    // No model reads this message either: the numbers come before (or with) the renewal line
+    // (1 Dec 2026 eval: a lapsed member's crisis message got only "renew Plus").
     const outbound = await sendWhatsappText(
       phone,
-      `Hi ${firstName}, your Nura Plus trial or subscription has ended, so WhatsApp follow-up is paused. Open Nura to renew Plus, then message me here again.`,
+      withFallbackHelp(
+        `Hi ${firstName}, your Nura Plus trial or subscription has ended, so WhatsApp follow-up is paused. Open Nura to renew Plus, then message me here again.`,
+        text,
+        phone,
+        null,
+      ),
     );
     if (outbound.error) logger.error("whatsapp_webhook.outbound_failed", { phase: "plus_gate", error: outbound.error });
     return;
   }
 
-  const content = text || (media.length > 0 ? `Shared ${media.length} WhatsApp attachment${media.length === 1 ? "" : "s"}.` : "");
-  if (!content) return;
+  if (!text && media.length === 0) return;
 
   const [{ data: plans }, { data: contexts }, { data: recentMessages }, { data: profile }] = await Promise.all([
     supabase
@@ -505,6 +518,18 @@ async function handleInboundMessage(parsed: z.infer<typeof inboundSchema>) {
     }),
   );
   const { attachments: messageAttachments, blocks: attachmentBlocks } = await processAttachments(downloadedAttachments);
+
+  // A voice note's words are the message, so the crisis screen in resolveDecision reads them, with
+  // any caption, the same as an in-app voice note (1 Dec 2026 eval: WhatsApp voice notes were
+  // screened as "Shared 1 WhatsApp attachment." and the transcript only reached the model).
+  const transcript = messageAttachments
+    .filter((file) => file.kind === "audio" && file.text && !file.text.startsWith("("))
+    .map((file) => (file.text as string).trim())
+    .filter(Boolean)
+    .join("\n");
+  const content =
+    [text.trim(), transcript].filter(Boolean).join("\n") ||
+    `Shared ${media.length} WhatsApp attachment${media.length === 1 ? "" : "s"}.`;
 
   const timeZone = await resolveUserTimeZone(supabase, ownerId, {
     phoneDigits: phoneOnFile,

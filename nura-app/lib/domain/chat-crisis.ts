@@ -5,6 +5,7 @@ import {
   crisisGuidance,
   messageLanguage,
   screenCrisis,
+  tryFirstHelpLine,
   type CrisisCountry,
   type CrisisGuidance,
 } from "@/lib/domain/crisis-lines";
@@ -86,4 +87,23 @@ export function withCrisisLines(reply: string, crisis: ChatCrisis | null): strin
   if (replyHasHelp(reply, guidance.country)) return reply;
   if (guidance.mode === "block") return `${crisisChatText(guidance)}\n\n${reply}`;
   return `${reply}\n\n${guidance.lead}`;
+}
+
+/**
+ * A reply that no model judged (an outage, a timeout, a lapsed or unlinked WhatsApp number): the
+ * card first when the screen hits, else one quiet help line after it, because a message the screen
+ * missed ("i wish i could just disappear permanently") would otherwise get only "please try again"
+ * (1 Dec 2026 eval). In the message's language, with the numbers for the phone or time zone.
+ */
+export function withFallbackHelp(
+  reply: string,
+  content: string,
+  phone: string | null | undefined,
+  timeZone: string | null | undefined,
+): string {
+  const crisis = screenChatMessage(content, phone, timeZone);
+  if (crisis) return withCrisisLines(reply, crisis);
+  if (replyHasHelp(reply, null)) return reply;
+  const line = tryFirstHelpLine(messageLanguage(content, null, null), chatCrisisCountry(phone, timeZone));
+  return `${reply}\n\n${line}`;
 }

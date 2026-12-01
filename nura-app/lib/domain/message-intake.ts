@@ -11,7 +11,7 @@ import {
   type PlanCategory,
 } from "@/lib/domain/journey-naming";
 import { NURA_CORE_IDENTITY, NURA_SAFETY_BOUNDARIES, NURA_TONE } from "@/lib/domain/nura-persona";
-import { crisisChatText, screenChatMessage, withCrisisLines } from "@/lib/domain/chat-crisis";
+import { crisisChatText, screenChatMessage, withCrisisLines, withFallbackHelp } from "@/lib/domain/chat-crisis";
 import { primaryCheckinChannel } from "@/lib/domain/checkin-channel";
 import { withTimeout } from "@/lib/domain/with-timeout";
 import { describeRoutineTimes, normalizeRoutineTimes, type RoutineTimes } from "@/lib/domain/routine-times";
@@ -478,7 +478,11 @@ export async function resolveDecision(
     DECISION_TIMEOUT_MS,
     () => console.error(`${AI_DOWN_LOG_TAG} resolveDecision timed out after ${DECISION_TIMEOUT_MS}ms; sent the slow-reply message`),
   );
-  // Also on the outage and slow replies, so a crisis message never gets only "try again".
+  // Outage and slow replies: no model read the message, so the help line goes on them whether or
+  // not the screen hit (1 Dec 2026 eval: "i wnat to die" during an outage got only "try again").
+  if (decision.reply === AI_UNAVAILABLE_REPLY || decision.reply === AI_SLOW_REPLY) {
+    return { ...decision, reply: withFallbackHelp(decision.reply, content, phoneOnFile, timeZone) };
+  }
   return crisis ? { ...decision, reply: withCrisisLines(decision.reply, crisis) } : decision;
 }
 

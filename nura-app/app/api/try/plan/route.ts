@@ -198,16 +198,17 @@ export async function POST(request: NextRequest) {
   let alongside: CrisisKind | null = screen?.kind ?? null;
   let alongsideSource = "screen";
   let plan: PlanDraft;
-  if (drafted === TIMED_OUT) {
+  if (drafted === TIMED_OUT || drafted.unchecked) {
     // No safety check came back from the model (25 Nov 2026 eval: the timeout fallback returned a
-    // plan with no safety handling). Show the fallback plan, with the crisis lines (which include
-    // the emergency number) in case the screen missed something.
+    // plan with no safety handling; 1 Dec 2026: so did a model error, no text or unreadable JSON).
+    // Show the fallback plan, with the crisis lines (which include the emergency number) in case
+    // the screen missed something.
     plan = inferJourneyDraft(text, []);
     if (!alongside) {
       alongside = "suicide";
-      alongsideSource = "timeout";
+      alongsideSource = drafted === TIMED_OUT ? "timeout" : "unchecked";
     }
-    console.info("[try-first] plan timed out: crisis lines added");
+    console.info(`[try-first] plan ${drafted === TIMED_OUT ? "timed out" : "unchecked"}: crisis lines added`);
   } else {
     plan = drafted;
     // The model's own safety flag, for crisis or emergency wording the screen above missed.
