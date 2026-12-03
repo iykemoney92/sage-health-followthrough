@@ -24,9 +24,31 @@ Each video page has a full transcript.
 
 ## Guides
 
-Plain-English guides on everyday wellbeing and caring: an AI companion that checks in on you, sleep and routines, wellbeing check-ins, looking out for an older parent, care plans, caring for someone, and medicine reminders (reminders only, never dose advice). General information, not medical advice; each guide links its NHS sources.
+Plain-English guides on everyday wellbeing and caring: an AI companion that checks in on you, sleep, stress, burnout and energy when life is busy, sleep and routines, wellbeing check-ins, looking out for an older parent, care plans, caring for someone, and medicine reminders (reminders only, never dose advice). General information, not medical advice; each guide links its NHS sources.
 
 - [All guides](https://usenura.app/guides)
+- [How to wind down before bed (even without your phone)](https://usenura.app/guides/how-to-wind-down-before-bed)
+- [How to stop overthinking at night when you're trying to sleep](https://usenura.app/guides/how-to-stop-overthinking-at-night)
+- [Sleep tips for night shift workers](https://usenura.app/guides/sleep-tips-for-night-shift-workers)
+- [How to stop waking up at 3am every night](https://usenura.app/guides/how-to-stop-waking-up-at-3am)
+- [How much sleep do I need?](https://usenura.app/guides/how-much-sleep-do-i-need)
+- [Alcohol and sleep: does drinking affect sleep quality?](https://usenura.app/guides/alcohol-and-sleep)
+- [Signs of burnout at work](https://usenura.app/guides/signs-of-burnout-at-work)
+- [How to recover from burnout while still working](https://usenura.app/guides/how-to-recover-from-burnout-while-still-working)
+- [How to switch off from work (especially at night)](https://usenura.app/guides/how-to-switch-off-from-work)
+- [Breathing exercises for stress and anxiety](https://usenura.app/guides/breathing-exercises-for-stress)
+- [How to deal with the Sunday scaries](https://usenura.app/guides/how-to-deal-with-sunday-scaries)
+- [How to stop working late](https://usenura.app/guides/how-to-stop-working-late)
+- [Why am I always tired and have no energy, even after sleeping?](https://usenura.app/guides/why-am-i-always-tired)
+- [How to improve low mood and energy](https://usenura.app/guides/how-to-improve-low-mood-and-energy)
+- [Mindfulness for beginners](https://usenura.app/guides/mindfulness-for-beginners)
+- [Caffeine and sleep: how does it affect sleep quality?](https://usenura.app/guides/caffeine-and-sleep)
+- [How to drink more water throughout the day](https://usenura.app/guides/how-to-drink-more-water-throughout-the-day)
+- [How to get motivated to exercise again](https://usenura.app/guides/how-to-get-motivated-to-exercise-again)
+- [How to start running as a beginner](https://usenura.app/guides/how-to-start-running-as-a-beginner)
+- [How many steps a day is healthy?](https://usenura.app/guides/how-many-steps-a-day-is-healthy)
+- [How to build a morning routine that actually sticks](https://usenura.app/guides/how-to-build-a-morning-routine-that-sticks)
+- [How to sit less at work](https://usenura.app/guides/how-to-sit-less-at-work)
 - [An AI companion that checks in on you (instead of waiting for you)](https://usenura.app/guides/ai-companion-that-checks-in-on-you)
 - [An AI accountability partner app that texts you on WhatsApp](https://usenura.app/guides/ai-accountability-partner-app)
 - [An AI that calls you to check in: how it works](https://usenura.app/guides/ai-that-calls-you-to-check-in)

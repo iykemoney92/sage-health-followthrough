@@ -9,6 +9,10 @@ import { ELDERLY_PARENT_GUIDES } from "./data/elderly-parents";
 import { MEDICATION_GUIDES } from "./data/medication";
 import { REMINDER_GUIDES } from "./data/reminders";
 import { ROUTINE_GUIDES } from "./data/routines";
+import { WORK_WELLBEING_A } from "./data/work-wellbeing-a";
+import { WORK_WELLBEING_B } from "./data/work-wellbeing-b";
+import { WORK_WELLBEING_C } from "./data/work-wellbeing-c";
+import { WORK_WELLBEING_D } from "./data/work-wellbeing-d";
 import { RECOVERY_GUIDES, SYMPTOM_GUIDES } from "./data/symptoms-recovery";
 import { WELLBEING_GUIDES } from "./data/wellbeing";
 import type { Guide, GuideCategory } from "./types";
@@ -30,11 +34,16 @@ export const GUIDES: Guide[] = [
   ...WELLBEING_GUIDES,
   ...CHRISTMAS_GUIDES,
   ...COMPANION_GUIDES,
+  ...WORK_WELLBEING_A,
+  ...WORK_WELLBEING_B,
+  ...WORK_WELLBEING_C,
+  ...WORK_WELLBEING_D,
 ];
 
 /** Index page order and headings. */
 export const GUIDE_CATEGORIES: { id: GuideCategory; label: string }[] = [
   { id: "companion", label: "An AI companion that checks in on you" },
+  { id: "work-wellbeing", label: "Sleep, stress and energy when life is busy" },
   { id: "routines", label: "Routines and wellbeing" },
   { id: "elderly", label: "Looking out for an older parent" },
   { id: "caring", label: "Caring for someone" },
