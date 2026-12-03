@@ -19,9 +19,9 @@ export const REMINDER_GUIDES: Guide[] = [
     slug: "medication-reminder-app",
     category: "medication",
     question: "Medication reminder apps: how to choose one that works",
-    title: "Medication reminder apps: how to choose",
+    title: "Medication reminder app: 8 checks before you pick",
     description:
-      "What separates a reminder app you'll keep using from one you'll ignore: how it reminds you, whether it asks, what it costs, privacy, and family options.",
+      "Free or paid, app or WhatsApp: the checks that separate a reminder you'll keep using from one you swipe away, plus privacy and family-sharing questions.",
     answer:
       "Choose a medication reminder app by how you actually live, not by its feature list. Look for reminders that reach you where you'll notice them (notification, message or call), that ask whether you've taken it rather than just pinging, an easy way to see what you've missed, clear privacy terms, and family options if someone helps you. Then check your pharmacist is happy with the schedule you enter.",
     why:

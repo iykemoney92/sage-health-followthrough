@@ -6,9 +6,9 @@ export const SYMPTOM_GUIDES: Guide[] = [
     slug: "how-to-keep-track-of-symptoms-between-appointments",
     category: "symptoms",
     question: "How to keep track of symptoms between appointments",
-    title: "How to track symptoms between appointments",
+    title: "Symptom diary: what to note and how to keep it",
     description:
-      "Keep a short symptom diary: what happened, when, how long, what helped or made it worse. Record it as it happens, not the night before your appointment.",
+      "The five things to note each time (what, when, how long, what helped, how it hit your day), how to make it stick, and how to bring it to your next appointment.",
     answer:
       "Keep a short, regular record of what you notice: what happened, when it started, how long it lasted, what made it better or worse, and how it affected your day, written as it happens rather than remembered later.",
     why:

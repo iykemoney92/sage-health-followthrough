@@ -20,9 +20,9 @@ export const ALEXA_TOGETHER_GUIDES: Guide[] = [
     slug: "alexa-together-alternatives",
     category: "elderly",
     question: "Alexa Together has closed: what are the alternatives?",
-    title: "Alexa Together alternatives after it closed",
+    title: "Alexa Together discontinued: what replaces it",
     description:
-      "Amazon's Alexa Together is no longer available. What it did, what Amazon offers now, and how to replace each part: alerts, emergency help and daily check-ins.",
+      "Alexa Together ended in 2025. What Amazon still sells (Emergency Assist, US only) and a replacement for each part: alerts, a help button, daily check-ins.",
     answer:
       "Amazon's Alexa Together is no longer available (Amazon's note is dated 21 May 2025). For emergency help, Amazon now points US customers to Alexa Emergency Assist, a 24/7 urgent response service; in the UK, a personal alarm is the usual route. For the everyday part, knowing your parent is OK and how they're doing, a daily check-in call service or a shared family app can take over.",
     why:

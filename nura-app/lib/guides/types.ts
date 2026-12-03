@@ -16,6 +16,7 @@
 
 export type GuideCategory =
   | "companion"
+  | "work-wellbeing"
   | "medication"
   | "appointments"
   | "symptoms"
