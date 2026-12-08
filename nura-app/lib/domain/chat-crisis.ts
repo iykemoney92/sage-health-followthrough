@@ -1,4 +1,5 @@
 import {
+  CRISIS_LINES,
   CRISIS_NUMBERS,
   countryFromPhone,
   crisisCountry,
@@ -44,6 +45,23 @@ export function chatCrisisCountry(phone: string | null | undefined, timeZone: st
   if (fromPhone) return fromPhone;
   const zone = (timeZone ?? "").trim();
   return ZONE_COUNTRY.find(([re]) => re.test(zone))?.[1] ?? null;
+}
+
+/**
+ * One line for the chat prompt naming the person's country (phone code, then time zone), so the
+ * urgent-care and emergency advice fits where they are. 8 Dec 2026 eval: a user in India was told
+ * to see their "GP" three times and had to ask what a GP was.
+ */
+export function chatSafetyCountryNote(phone: string | null | undefined, timeZone: string | null | undefined): string {
+  const country = chatCrisisCountry(phone, timeZone);
+  if (country === "GB") {
+    return "THIS PERSON'S COUNTRY (from their phone number or time zone): the UK. For safety advice use the UK wording: NHS 111 or their GP today for something urgent, 999 in an emergency, Samaritans 116 123 for suicidal thoughts.";
+  }
+  if (country) {
+    const lines = CRISIS_LINES[country];
+    return `THIS PERSON'S COUNTRY (from their phone number or time zone): ${lines.name}. For safety advice use theirs, not the UK's: for something urgent but not an emergency, say to see a doctor or go to a local clinic or urgent care today - never say "GP" or "NHS 111", which are UK-only; in an emergency, ${lines.emergency}; for suicidal thoughts or self-harm, ${lines.crisis}.`;
+  }
+  return "THIS PERSON'S COUNTRY: not known from their phone number or time zone. Unless what they say shows where they are, never use UK-only words: for something urgent but not an emergency say \"see a doctor today\" (never \"GP\" or \"NHS 111\"), and in an emergency say \"call your local emergency number now\"; for suicidal thoughts, they can find a free helpline for their country at findahelpline.com.";
 }
 
 export type ChatCrisis = { guidance: CrisisGuidance; modelSkipped: boolean };
