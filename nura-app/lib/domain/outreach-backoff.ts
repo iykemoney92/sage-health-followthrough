@@ -37,6 +37,15 @@ export function backoffDecision(state: BackoffState | undefined): BackoffDecisio
   return state.asked ? "hold" : "ask";
 }
 
+/**
+ * Whether the "check-in in about an hour" heads-up may go out. Only when the check-in itself will
+ * be sent: a held check-in never comes, and an "ask" one is replaced by the pause note (8 Dec 2026
+ * eval: a paused user got a reminder every night for 7 nights for a check-in that never came).
+ */
+export function shouldSendReminder(state: BackoffState | undefined): boolean {
+  return backoffDecision(state) === "send";
+}
+
 type CheckInRow = { owner_id: string; triggered_at: string | null; call_status: string | null };
 type MessageRow = { owner_id: string; created_at: string };
 
