@@ -41,6 +41,8 @@ import {
 import { applyIntakePrompt, onboardingInterests, promptsForInterests } from "@/lib/onboarding/intake-prompts";
 import { NURA_PRODUCT } from "@/lib/product/nura-story";
 import { clearTryFirst, readTryFirst } from "@/lib/try-first";
+import { clearOnboardingProgress, readOnboardingProgress, saveOnboardingProgress } from "@/lib/onboarding/progress";
+import { getSupabaseBrowserClient } from "@/lib/integrations/supabase-browser";
 import { checkHealthAvailability, type HealthAvailability } from "@/lib/health/native-health";
 import { HEALTH_PLATFORM_LABELS } from "@/lib/health/metrics";
 
@@ -272,6 +274,55 @@ function OnboardingFlow() {
   useEffect(() => {
     if (fromTryFirst) track("try_first_carried_into_onboarding");
   }, [fromTryFirst]);
+
+  // Pick up where they left off (lib/onboarding/progress). Answers before the channels step only
+  // live on this device, so reopening the app used to start again at step 1 with nothing kept.
+  // Set once the saved answers (if any) are back in place, so the save below can't overwrite them.
+  const [progressOwner, setProgressOwner] = useState<string | null>(null);
+  const resumeOnPaywall = searchParams.get("paywall") === "1";
+  useEffect(() => {
+    if (resumeOnPaywall) return;
+    let cancelled = false;
+    void getSupabaseBrowserClient()
+      .auth.getSession()
+      .then(({ data }) => {
+        const userId = data.session?.user.id;
+        if (cancelled || !userId) return;
+        const saved = readOnboardingProgress(userId, {
+          interests: onboardingInterests.map(([label]) => label),
+          chatChannels: chatChannels.map(([title]) => title),
+          checkinChannels: checkinChannels.map(([title]) => title),
+        });
+        if (saved) {
+          setSelected(saved.selected);
+          setChatChannelsSelected(saved.chatChannels);
+          setCheckinChannelsSelected(saved.checkinChannels);
+          setPhone(saved.phone);
+          if (saved.intake) setIntake(saved.intake);
+          setActivePrompt(saved.activePrompt);
+          setStep(saved.step);
+          track("onboarding_resumed", { step: saved.step });
+        }
+        setProgressOwner(userId);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [resumeOnPaywall]);
+
+  useEffect(() => {
+    if (!progressOwner) return;
+    saveOnboardingProgress(progressOwner, {
+      step,
+      selected,
+      chatChannels: chatChannelsSelected,
+      checkinChannels: checkinChannelsSelected,
+      phone,
+      intake,
+      activePrompt,
+    });
+  }, [progressOwner, step, selected, chatChannelsSelected, checkinChannelsSelected, phone, intake, activePrompt]);
 
   useEffect(() => {
     void checkHealthAvailability().then(setHealthAvailability);
@@ -559,6 +610,7 @@ function OnboardingFlow() {
         track("first_care_plan_created", { source: "onboarding", from_try_first: fromTryFirst });
       }
       clearTryFirst();
+      clearOnboardingProgress();
 
       // WhatsApp next (if chosen), then optional trial paywall last before dashboard.
       if (needsWhatsappLink) setStep(6);
@@ -584,6 +636,7 @@ function OnboardingFlow() {
         throw new Error("Could not skip setup.");
       }
       track("onboarding_skip_setup");
+      clearOnboardingProgress();
       finishOnboarding();
     } catch {
       setSubmitError("Couldn’t skip setup right now. Please try again.");
