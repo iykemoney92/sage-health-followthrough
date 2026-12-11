@@ -548,7 +548,7 @@ export const CODE_TOPICS: TopicGuide[] = [
     code: "99395",
     system: "CPT",
     short: "preventive visit, age 18–39",
-    metaTitle: "CPT 99395 meaning: annual physical, ages 18–39",
+    metaTitle: "CPT 99395 age range (18–39): annual physical code",
     metaDescription:
       "99395 is a preventive check-up for an established patient aged 18–39. What’s covered at no cost, and why a physical can still produce a bill.",
     answer:
@@ -589,7 +589,7 @@ export const CODE_TOPICS: TopicGuide[] = [
     code: "99397",
     system: "CPT",
     short: "preventive visit, age 65+",
-    metaTitle: "CPT 99397 meaning: physical at 65+, and Medicare",
+    metaTitle: "CPT 99397: age limit (65+) and what Medicare covers",
     metaDescription:
       "99397 is a preventive check-up for patients 65 and over. Original Medicare doesn’t cover routine physicals; the yearly Wellness visit is different.",
     answer:
@@ -982,9 +982,9 @@ export const CODE_TOPICS: TopicGuide[] = [
     code: "99070",
     system: "CPT",
     short: "supplies and materials",
-    metaTitle: "CPT 99070 meaning: the vague supplies charge on a bill",
+    metaTitle: "CPT 99070: supplies code description and why it’s denied",
     metaDescription:
-      "99070 is a catch-all code for supplies beyond those included in a visit. Why it’s vague, why insurers often won’t pay it, and what to ask.",
+      "What CPT 99070 covers in plain words, why insurers often deny or bundle it, and the questions that get a vague supplies charge itemized.",
     answer:
       "CPT 99070 is a catch-all code for supplies and materials a practice provides beyond those normally included in the visit or procedure. Because it doesn’t say what the supplies were, many insurers won’t pay it and expect a specific supply code instead — which is often how it ends up as a balance on your bill.",
     why: [

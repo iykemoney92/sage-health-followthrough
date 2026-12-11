@@ -28,8 +28,9 @@ import { SHOT_BILL_NEXT_STEPS, SHOT_BILL_SUMMARY, type GuideShot } from "@/lib/c
 import { CODE_TOPICS } from "@/lib/content/topics-codes";
 import { BILLING_TOPICS } from "@/lib/content/topics-billing";
 import { YEAR_END_TOPICS } from "@/lib/content/topics-year-end";
+import { DENIAL_TOPICS } from "@/lib/content/topics-denials";
 
-export type TopicCategory = "insurance" | "bills" | "codes" | "labs" | "hospital";
+export type TopicCategory = "insurance" | "bills" | "codes" | "denials" | "labs" | "hospital";
 
 export type TopicSource = { label: string; url: string };
 
@@ -85,6 +86,11 @@ export const TOPIC_CATEGORIES: { id: TopicCategory; heading: string; blurb: stri
     id: "codes",
     heading: "Billing codes, one by one",
     blurb: "What a single CPT or HCPCS code on your bill or EOB stands for, and what to ask about it.",
+  },
+  {
+    id: "denials",
+    heading: "Denial and adjustment codes (CO, PR, OA)",
+    blurb: "What a reason code such as CO-45, CO-97 or PR-1 on an EOB, denial letter or remittance means, quoted from the official X12 list.",
   },
   {
     id: "labs",
@@ -213,9 +219,9 @@ const BASE_TOPICS: TopicGuide[] = [
   {
     slug: "patient-responsibility-on-eob",
     category: "insurance",
-    metaTitle: "What does “patient responsibility” mean on an EOB?",
+    metaTitle: "Patient responsibility on an EOB: what you may owe",
     metaDescription:
-      "Patient responsibility is the part of a claim your plan did not pay — deductible, copay, coinsurance or non-covered amounts. How it is worked out.",
+      "Patient responsibility in medical billing is the part your plan didn’t pay. How it’s split into deductible, copay and coinsurance, and how to check it.",
     kicker: "PATIENT RESPONSIBILITY",
     h1: "What does “patient responsibility” mean on an EOB?",
     answer:
@@ -328,9 +334,9 @@ const BASE_TOPICS: TopicGuide[] = [
   {
     slug: "deductible-copay-coinsurance",
     category: "insurance",
-    metaTitle: "Deductible vs copay vs coinsurance on your EOB",
+    metaTitle: "Coinsurance on an EOB vs deductible and copay",
     metaDescription:
-      "How a deductible, a copay and coinsurance differ, how each shows up on an EOB, and how they add up to what you may owe the provider.",
+      "Where coinsurance shows up on an EOB, how it differs from a deductible and a copay, and how the three add up to what you may owe.",
     kicker: "DEDUCTIBLE, COPAY, COINSURANCE",
     h1: "Deductible vs copay vs coinsurance: what they mean on your EOB",
     answer:
@@ -790,9 +796,9 @@ const BASE_TOPICS: TopicGuide[] = [
   {
     slug: "how-to-spot-a-fake-medical-bill",
     category: "bills",
-    metaTitle: "How to spot a fake medical bill (or a wrong one)",
+    metaTitle: "Fake medical bill or a scam? How to check before you pay",
     metaDescription:
-      "Fake bills and debt collectors exist, but most bad bills are real bills with mistakes. How to tell them apart, check one against your EOB, and dispute it.",
+      "The signs a medical bill or collector is fake, the checks that tell a scam from a billing mistake, and what to do before paying anything.",
     kicker: "FAKE OR WRONG BILL",
     h1: "How to spot a fake medical bill, and a real one that’s wrong",
     answer:
@@ -1528,7 +1534,7 @@ const BASE_TOPICS: TopicGuide[] = [
 ];
 
 /** Wave 3 (16 Nov 2026): billing and prior-authorization questions, then one page per common code. Year-end pages added 19 Nov 2026. */
-export const TOPICS: TopicGuide[] = [...BASE_TOPICS, ...BILLING_TOPICS, ...YEAR_END_TOPICS, ...CODE_TOPICS];
+export const TOPICS: TopicGuide[] = [...BASE_TOPICS, ...BILLING_TOPICS, ...YEAR_END_TOPICS, ...CODE_TOPICS, ...DENIAL_TOPICS];
 
 /**
  * The screenshot in the mid-page teaser card: a real bill analysis for the money

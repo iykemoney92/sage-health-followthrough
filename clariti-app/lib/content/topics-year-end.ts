@@ -344,7 +344,7 @@ export const YEAR_END_TOPICS: TopicGuide[] = [
   {
     slug: "surprise-bill-holiday-er-urgent-care-visit",
     category: "bills",
-    metaTitle: "Surprise bill after a holiday ER or urgent care visit",
+    metaTitle: "Holiday ER or urgent care bill: is it a surprise bill?",
     metaDescription:
       "Got a big bill after a holiday ER or urgent care visit, maybe out of state? What the No Surprises Act covers, what it doesn’t, and what to ask.",
     kicker: "HOLIDAY ER BILL",

@@ -695,7 +695,7 @@ export const BILLING_TOPICS: TopicGuide[] = [
   {
     slug: "medicare-summary-notice-eob",
     category: "insurance",
-    metaTitle: "Medicare EOB vs Medicare Summary Notice, explained",
+    metaTitle: "Medicare EOB: what it shows, and the Summary Notice",
     metaDescription:
       "Original Medicare sends a Medicare Summary Notice, not an EOB; Advantage and Part D plans send EOBs. What each shows and what to check.",
     kicker: "MEDICARE EOB",
