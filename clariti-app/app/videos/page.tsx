@@ -16,12 +16,24 @@ export const metadata: Metadata = {
 };
 
 export default function VideosPage() {
+  // Listing page: ItemList of watch-page URLs only. Incomplete VideoObject stubs
+  // here triggered Google Search Console critical errors (missing uploadDate,
+  // thumbnailUrl, description, contentUrl/embedUrl). Full VideoObject lives on
+  // each /videos/[slug] watch page, where the video can actually be played.
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
     name: "Clariti videos",
     url: `${appUrl}/videos`,
-    hasPart: VIDEOS.map((video) => ({ "@type": "VideoObject", name: video.title, url: `${appUrl}/videos/${video.slug}` })),
+    mainEntity: {
+      "@type": "ItemList",
+      itemListElement: VIDEOS.map((video, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: video.title,
+        url: `${appUrl}/videos/${video.slug}`,
+      })),
+    },
   };
 
   return (
