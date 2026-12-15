@@ -191,3 +191,37 @@ describe("trigger-check-ins: ElevenLabs credit guard", () => {
     });
   });
 });
+
+describe("trigger-check-ins: the last check-in of a series says so (15 Dec 2026 eval)", () => {
+  const seriesDb = (stillToCome: unknown[]) =>
+    fakeSupabase(
+      (q) => {
+        if (q.table === "nura_check_ins" && q.op === "select" && q.selected === "plan_id, recurrence") return { data: stillToCome };
+        if (q.table === "nura_check_ins" && q.op === "select" && q.filters.some(([f, c]) => f === "is" && c === "triggered_at"))
+          return { data: [{ ...due, channel: "in_app", recurrence: "daily" }] };
+        if (q.table === "nura_check_ins" && q.op === "update" && q.selected) return { data: [{ id: "ci-1" }] };
+        if (q.table === "nura_profiles")
+          return { data: [{ id: "owner-1", display_name: "Sam Example", phone: null, preferred_checkin_channels: ["in_app"] }] };
+        return undefined;
+      },
+      { email: "sam@nura.test", user_metadata: {} },
+    );
+  const sentText = () =>
+    String((m.db!.queries.find((q) => q.table === "nura_messages" && q.op === "insert")!.values as { content: string }).content);
+
+  it("adds the note when nothing is left, with one email", async () => {
+    m.readCredits.mockResolvedValue(reading("ok", 9000));
+    m.db = seriesDb([]);
+    await POST(request());
+    expect(sentText()).toContain("opener: how did the evening go?");
+    expect(sentText()).toContain("last of the daily check-ins");
+    expect(m.email).toHaveBeenCalledTimes(1);
+  });
+
+  it("says nothing while more are booked", async () => {
+    m.readCredits.mockResolvedValue(reading("ok", 9000));
+    m.db = seriesDb([{ plan_id: "plan-1", recurrence: "daily" }]);
+    await POST(request());
+    expect(sentText()).toBe("opener: how did the evening go?");
+  });
+});

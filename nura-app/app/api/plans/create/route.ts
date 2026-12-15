@@ -17,7 +17,9 @@ import { grantConsentOnBehalf } from "@/lib/care-recipient-admin";
 import { isValidTimeZone, normalizeTimeZone } from "@/lib/timezone";
 import { primaryCheckinChannel } from "@/lib/domain/checkin-channel";
 import { resolveUserTimeZone } from "@/lib/domain/user-timezone";
-import { draftPlanFromIntake } from "@/lib/domain/draft-plan-from-intake";
+import type { CrisisGuidance } from "@/lib/domain/crisis-lines";
+import { draftPlanFromIntake, type PlanDraft } from "@/lib/domain/draft-plan-from-intake";
+import { planCrisis, planReadyCopy, screenIntake, withCrisisCard } from "@/lib/domain/intake-crisis";
 import {
   draftFirstCheckInFromIntake,
   formatCheckInWhenForCopy,
@@ -58,7 +60,26 @@ const requestSchema = z.object({
       consent: z.enum(["link", "on_behalf"]),
     })
     .optional(),
+  /** The page can show a crisis card (15 Dec 2026). A page loaded before that doesn't send it. */
+  crisisCard: z.boolean().optional().default(false),
+  /** "It isn't an emergency" pressed on the card: make the plan, with the numbers next to it. */
+  notEmergency: z.boolean().optional().default(false),
+  /** Browser IANA time zone, for the country of the crisis numbers when there's no phone. */
+  timezone: z.string().min(1).max(64).optional(),
 });
+
+function metadataTimeZone(metadata: Record<string, unknown> | null | undefined) {
+  const zone = metadata?.timezone;
+  return typeof zone === "string" ? zone : null;
+}
+
+/** An error answer with the numbers on it, when what they wrote had a crisis signal. */
+async function withCrisisOnError(response: NextResponse, crisis: CrisisGuidance | null): Promise<NextResponse> {
+  if (!crisis || response.ok) return response;
+  const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  const message = typeof body.message === "string" ? `${crisis.message} ${body.message}` : crisis.message;
+  return NextResponse.json({ ...body, message, crisis }, { status: response.status });
+}
 
 // Give the agent real room to answer — this must never be short enough to race out a working
 // Claude call and silently drop to the keyword heuristic (that heuristic is a last-resort safety
@@ -90,9 +111,31 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const { intake, attachments, checkinChannels: requestedChannels, careRecipient } = parsed.data;
+  const { intake, attachments, checkinChannels: requestedChannels, careRecipient, crisisCard, notEmergency, timezone } = parsed.data;
   if (!intake.trim() && attachments.length === 0) {
     return NextResponse.json({ ok: false, error: "intake_required" }, { status: 400 });
+  }
+
+  const supabase = await getSupabaseSessionClient();
+  const { data: profile } = await supabase
+    .from("nura_profiles")
+    .select("phone, preferred_checkin_channel, preferred_checkin_channels")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  // Crisis or emergency text gets the numbers to call before anything else: the form checks, the
+  // Plus and plan limits, and any model call.
+  // Not resolveUserTimeZone: it answers "Europe/London" when it doesn't know, which would give UK
+  // numbers to someone whose country we can't tell.
+  const person = { phone: profile?.phone ? String(profile.phone) : null, timeZone: timezone ?? metadataTimeZone(user.user_metadata) };
+  const screened = screenIntake(intake, person);
+  if (screened) console.info("[plans/create] crisis:", screened.kind, "screen", screened.mode, screened.country ?? "unknown", screened.lang);
+  if (screened?.mode === "block" && !(notEmergency && screened.kind === "emergency")) {
+    // A page loaded before the card existed only shows `message` on a 402, so it gets one.
+    return NextResponse.json(
+      { ok: false, error: "crisis", crisis: screened, message: screened.message, canContinue: screened.kind === "emergency" },
+      { status: crisisCard ? 200 : 402 },
+    );
   }
 
   const recipientPhone = careRecipient ? normalizeRecipientPhone(careRecipient.phone) : null;
@@ -106,12 +149,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "recipient_timezone_invalid", message: "Pick their time zone." }, { status: 400 });
   }
 
-  const supabase = await getSupabaseSessionClient();
-
   // Calls to someone else are a Plus feature, like the owner's own call check-ins.
   if (careRecipient) {
     const paywall = await requirePlusAccess(supabase, user.id, "voice");
-    if (paywall) return paywall;
+    if (paywall) return withCrisisOnError(paywall, screened);
   }
 
   const { count: existingCount } = await supabase
@@ -121,13 +162,7 @@ export async function POST(request: NextRequest) {
     .neq("status", "archived");
 
   const limitResponse = await enforceThreadLimit(supabase, user.id, existingCount ?? 0, true);
-  if (limitResponse) return limitResponse;
-
-  const { data: profile } = await supabase
-    .from("nura_profiles")
-    .select("phone, preferred_checkin_channel, preferred_checkin_channels")
-    .eq("id", user.id)
-    .maybeSingle();
+  if (limitResponse) return withCrisisOnError(limitResponse, screened);
 
   const profileChannels = ((profile?.preferred_checkin_channels as string[] | null) ?? []).filter(
     (c): c is "whatsapp" | "in_app" | "voice" => c === "whatsapp" || c === "in_app" || c === "voice",
@@ -168,10 +203,12 @@ export async function POST(request: NextRequest) {
     : intake;
 
   const traceCtx = newAiTrace({ distinctId: user.id });
-  const plan = await withTimeout(
+  const plan = await withTimeout<PlanDraft>(
     withAiTrace(traceCtx, () => draftPlanFromIntake(draftIntake, attachmentNotes)),
-    inferJourneyDraft(draftIntake, attachmentNotes),
+    { ...inferJourneyDraft(draftIntake, attachmentNotes), unchecked: true, template: true },
   );
+  const crisis = planCrisis(intake, sanitizedAttachments.map((file) => file.text ?? ""), plan, screened, person);
+  if (crisis && !screened) console.info("[plans/create] crisis:", crisis.kind, plan.safety ? "model" : plan.unchecked ? "unchecked" : "file", "alongside");
 
   let createdPlan: { id: string } | null = null;
   {
@@ -206,14 +243,14 @@ export async function POST(request: NextRequest) {
         .single();
       if (retry.error || !retry.data) {
         return NextResponse.json(
-          { ok: false, error: retry.error?.message ?? "Could not create Care plan" },
+          { ok: false, error: retry.error?.message ?? "Could not create Care plan", ...(crisis ? { crisis } : {}) },
           { status: 500 },
         );
       }
       createdPlan = retry.data;
     } else {
       return NextResponse.json(
-        { ok: false, error: first.error?.message ?? "Could not create Care plan" },
+        { ok: false, error: first.error?.message ?? "Could not create Care plan", ...(crisis ? { crisis } : {}) },
         { status: 500 },
       );
     }
@@ -297,12 +334,12 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const assistantCopy = recipientRow
+  const readyCopy = recipientRow
     ? consentShare
       ? `I’ve built a Care plan for ${recipientRow.first_name} from what you shared. Send them the link so they can say yes — I’ll only call once they agree, and you’ll hear from me after each call.`
       : `I’ve built a Care plan for ${recipientRow.first_name} from what you shared. I’ll give them a short call soon, during their daytime, and tell you how it went.`
-    : `I’ve built a Care plan from what you shared — tailored to you, not a template — and scheduled a check-in for ${whenLabel}. ` +
-      `We can change the timing anytime.`;
+    : planReadyCopy(plan, whenLabel);
+  const assistantCopy = withCrisisCard(readyCopy, crisis);
 
   const userMessage = (intake.trim() || "I shared some notes/documents for Nura to organise.").trim();
   const messageAttachments = sanitizedAttachments.map((file) => ({
@@ -396,5 +433,6 @@ export async function POST(request: NextRequest) {
     careRecipient: recipientRow
       ? { firstName: recipientRow.first_name, consent: careRecipient!.consent, share: consentShare }
       : null,
+    ...(crisis ? { crisis } : {}),
   });
 }

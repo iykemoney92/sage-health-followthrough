@@ -23,6 +23,7 @@ import { scheduleIdleWellnessCheckIns, isWithinQuietHours, nextTimeOutsideQuietH
 import { scheduleHealthSignalCheckIns } from "@/lib/health/health-signals";
 import { readProfileSettings } from "@/lib/profile-settings";
 import { backoffDecision, loadBackoff, pauseNote, PAUSE_ASKED, PAUSE_HELD } from "@/lib/domain/outreach-backoff";
+import { lastOfSeries, recipientSeriesEndNote, seriesEndNote } from "@/lib/domain/checkin-series";
 import { resolveUserTimeZone } from "@/lib/domain/user-timezone";
 import { rerouteChannel, type CheckinChannel } from "@/lib/domain/checkin-channel";
 import {
@@ -95,6 +96,7 @@ async function pushOrEmail(
   checkIn: DueCheckIn,
   opener: string,
   pushTitle: string,
+  emailKey = `checkin-email:${checkIn.id}`,
 ): Promise<{ via: "push" | "email" | null; error: string | null }> {
   const path = `/workspace?planId=${checkIn.plan_id}`;
   const pushResult = await sendPushToOwner(checkIn.owner_id, { title: pushTitle, body: opener, url: path }).catch(() => null);
@@ -119,7 +121,7 @@ async function pushOrEmail(
     subject: `Nura: checking in about ${planTitle}`,
     html: checkInEmailHtml(emailInput),
     text: checkInEmailText(emailInput),
-    idempotencyKey: `checkin-email:${checkIn.id}`,
+    idempotencyKey: emailKey,
     attachments: nuraEmailLogoAttachment(),
     optOut: true,
   });
@@ -170,6 +172,7 @@ type DueCheckIn = {
   scheduled_for: string;
   contact_phone: string | null;
   channel: string | null;
+  recurrence?: string | null;
   nura_plans?: { title?: string; category?: string | null } | null;
 };
 
@@ -432,7 +435,7 @@ async function runTriggerCheckIns(request: NextRequest) {
 
   const { data: dueCheckIns, error: dueError } = await supabase
     .from("nura_check_ins")
-    .select("id, owner_id, plan_id, prompt, scheduled_for, contact_phone, channel, nura_plans(title, category)")
+    .select("id, owner_id, plan_id, prompt, scheduled_for, contact_phone, channel, recurrence, nura_plans(title, category)")
     .is("completed_at", null)
     .is("triggered_at", null)
     .lte("scheduled_for", nowIso)
@@ -567,6 +570,21 @@ async function runTriggerCheckIns(request: NextRequest) {
   const pauseAskCheckIns: DueCheckIn[] = [];
   const heldCheckInIds: string[] = [];
 
+  // The last check-in of a daily, weekday or weekly series says so, and how to carry on.
+  const seriesEnds = await lastOfSeries(supabase, claimedCheckIns);
+  const withSeriesEnd = (checkIn: DueCheckIn, opener: string) => {
+    const recurrence = seriesEnds.get(checkIn.id);
+    return recurrence ? `${opener}\n\n${seriesEndNote(recurrence)}` : opener;
+  };
+  // For a call or a WhatsApp template, which can't carry the note themselves.
+  const sendSeriesEnd = async (checkIn: DueCheckIn, alreadyInChat = false) => {
+    const recurrence = seriesEnds.get(checkIn.id);
+    if (!recurrence) return;
+    const note = seriesEndNote(recurrence);
+    if (!alreadyInChat) await insertOpenerMessage(supabase, checkIn.owner_id, checkIn.plan_id, note);
+    await pushOrEmail(supabase, checkIn, note, "Nura", `checkin-series-end:${checkIn.id}`).catch(() => null);
+  };
+
   const results: Record<string, unknown>[] = [];
   const pushCheckIns: DueCheckIn[] = [];
   const gatedCheckInIds: string[] = [];
@@ -672,7 +690,7 @@ async function runTriggerCheckIns(request: NextRequest) {
         const displayName = (nameByOwner.get(checkIn.owner_id) ?? "").trim();
         const firstName = firstNameOf(displayName);
         const planTitle = checkIn.nura_plans?.title ?? "your Care plan";
-        const opener = await withAiTrace({ distinctId: checkIn.owner_id, sessionId: checkIn.plan_id }, () => composeCheckinOpener(firstName, planTitle, checkIn.prompt, checkIn.nura_plans?.category));
+        const opener = withSeriesEnd(checkIn, await withAiTrace({ distinctId: checkIn.owner_id, sessionId: checkIn.plan_id }, () => composeCheckinOpener(firstName, planTitle, checkIn.prompt, checkIn.nura_plans?.category)));
         await insertOpenerMessage(supabase, checkIn.owner_id, checkIn.plan_id, opener);
 
         const reach = await pushOrEmail(supabase, checkIn, opener, "Nura");
@@ -693,12 +711,12 @@ async function runTriggerCheckIns(request: NextRequest) {
         const displayName = (nameByOwner.get(checkIn.owner_id) ?? "").trim();
         const firstName = firstNameOf(displayName);
         const planTitle = checkIn.nura_plans?.title ?? "your Care plan";
-        const opener = await withAiTrace({ distinctId: checkIn.owner_id, sessionId: checkIn.plan_id }, () => composeCheckinOpener(
+        const opener = withSeriesEnd(checkIn, await withAiTrace({ distinctId: checkIn.owner_id, sessionId: checkIn.plan_id }, () => composeCheckinOpener(
           firstName,
           planTitle,
           checkIn.prompt,
           checkIn.nura_plans?.category,
-        ));
+        )));
 
         try {
           const outcome = await sendProactiveWhatsapp(supabase, phone, opener, { firstName, topic: checkIn.nura_plans?.title });
@@ -710,6 +728,8 @@ async function runTriggerCheckIns(request: NextRequest) {
             .from("nura_check_ins")
             .update({ triggered_at: nowIso, call_status: "sent_whatsapp" })
             .eq("id", checkIn.id);
+          // Outside WhatsApp's 24h window only the approved template goes out, without the note.
+          if (outcome.via === "template") await sendSeriesEnd(checkIn, true);
           results.push({ checkInId: checkIn.id, planTitle, status: "sent_whatsapp" });
         } catch (error) {
           const message = error instanceof Error ? error.message : "WhatsApp send failed.";
@@ -779,6 +799,18 @@ async function runTriggerCheckIns(request: NextRequest) {
     const minutesOverdue = (now.getTime() - new Date(primary.scheduled_for).getTime()) / 60_000;
     const recipient = recipientsByPlan.get(primary.plan_id) ?? null;
 
+    // A plan about someone else: the owner hears that this run of calls ends here, whatever
+    // happens to today's call.
+    const recipientSeries = recipient ? seriesEnds.get(primary.id) : undefined;
+    if (recipient && recipientSeries) {
+      await notifyOwnerAboutRecipientCall(
+        supabase,
+        primary,
+        recipientSeriesEndNote(recipientSeries, recipient.first_name),
+        `Last booked call to ${recipient.first_name}`,
+      );
+    }
+
     if (backlog.length > 0) {
       await supabase
         .from("nura_check_ins")
@@ -807,12 +839,12 @@ async function runTriggerCheckIns(request: NextRequest) {
 
     // Too late for a cold call (dispatcher lag past 6h) — still reach the user by text/push.
     if (minutesOverdue > MAX_VOICE_LATENESS_MINUTES) {
-      const opener = await withAiTrace({ distinctId: primary.owner_id, sessionId: primary.plan_id }, () => composeCheckinOpener(
+      const opener = withSeriesEnd(primary, await withAiTrace({ distinctId: primary.owner_id, sessionId: primary.plan_id }, () => composeCheckinOpener(
         firstName,
         planTitle,
         primary.prompt,
         primary.nura_plans?.category,
-      ));
+      )));
       const sent = await textInsteadOfCall(supabase, primary, phoneKey, allowed, opener, "sent_whatsapp", "Nura", firstName);
       const status = sent.status;
       const callError =
@@ -848,9 +880,9 @@ async function runTriggerCheckIns(request: NextRequest) {
         continue;
       }
       // Same opener a WhatsApp check-in gets - the call never happened, so nothing to apologise for.
-      const opener = await withAiTrace({ distinctId: primary.owner_id, sessionId: primary.plan_id }, () =>
+      const opener = withSeriesEnd(primary, await withAiTrace({ distinctId: primary.owner_id, sessionId: primary.plan_id }, () =>
         composeCheckinOpener(firstName, planTitle, primary.prompt, primary.nura_plans?.category),
-      );
+      ));
       const sent = await textInsteadOfCall(supabase, primary, phoneKey, allowed, opener, "sent_whatsapp", "Nura", firstName);
       const callError = sent.via
         ? `${note}; sent ${sent.via} instead of calling.`
@@ -928,6 +960,8 @@ async function runTriggerCheckIns(request: NextRequest) {
             },
       ).catch(() => null);
 
+      if (!recipient) await sendSeriesEnd(primary);
+
       results.push({ checkInId: primary.id, planTitle, toNumber, status: "placed", via: call.via, conversationId: call.conversation_id });
     } catch (error) {
       // The call never started (ElevenLabs refused it, credits gone, network...). The phone never
@@ -950,9 +984,9 @@ async function runTriggerCheckIns(request: NextRequest) {
         results.push({ checkInId: primary.id, planTitle, toNumber, status: "failed", error: message });
         continue;
       }
-      const opener = await withAiTrace({ distinctId: primary.owner_id, sessionId: primary.plan_id }, () =>
+      const opener = withSeriesEnd(primary, await withAiTrace({ distinctId: primary.owner_id, sessionId: primary.plan_id }, () =>
         composeMissedCallFollowup(firstName, planTitle, primary.prompt, "platform_failure"),
-      );
+      ));
       const sent = await textInsteadOfCall(supabase, primary, phoneKey, allowed, opener, "escalated_whatsapp", "Nura", firstName);
       const callError = sent.via ? `${failNote}; sent ${sent.via} instead.` : `${failNote} (${sent.error})`;
 

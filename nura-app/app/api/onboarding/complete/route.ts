@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { z } from "zod";
 import { processAttachments } from "@/lib/ai/attachments";
-import { draftPlanFromIntake } from "@/lib/domain/draft-plan-from-intake";
+import { crisisChatText } from "@/lib/domain/chat-crisis";
+import { draftPlanFromIntake, type PlanDraft } from "@/lib/domain/draft-plan-from-intake";
+import { planCrisis, planReadyCopy, screenIntake, withCrisisCard } from "@/lib/domain/intake-crisis";
+import { insertConversationTurn } from "@/lib/domain/message-intake";
 import { isPlanCategory, inferJourneyDraft } from "@/lib/domain/journey-naming";
 import {
   draftFirstCheckInFromIntake,
@@ -44,6 +47,10 @@ const requestSchema = z.object({
   skipSetup: z.boolean().optional().default(false),
   /** Browser IANA timezone so check-ins land on the user's wall clock. */
   timezone: z.string().min(1).max(64).optional(),
+  /** The page can show a crisis card (15 Dec 2026). A page loaded before that doesn't send it. */
+  crisisCard: z.boolean().optional().default(false),
+  /** "It isn't an emergency" pressed on the card: make the plan, with the numbers next to it. */
+  notEmergency: z.boolean().optional().default(false),
 });
 
 const CHAT_CHANNEL_MAP: Record<string, string> = {
@@ -104,9 +111,26 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const { interests, channel, checkinChannel, checkinChannels, phone, intake, attachments, skip, skipSetup, timezone } =
+  const { interests, channel, checkinChannel, checkinChannels, phone, intake, attachments, skip, skipSetup, timezone, crisisCard, notEmergency } =
     parsed.data;
-  const skipIntake = skip || skipSetup;
+  const resolvedTimezone = isValidTimeZone(timezone) ? timezone.trim() : null;
+
+  // Crisis or emergency text gets the numbers to call before anything else: before the phone
+  // check, any write and any model call (which can take half a minute).
+  const person = { phone, timeZone: resolvedTimezone };
+  const screened = skip || skipSetup ? null : screenIntake(intake, person);
+  const blocked = screened?.mode === "block" && !(notEmergency && screened.kind === "emergency") ? screened : null;
+  if (screened) console.info("[onboarding] crisis:", screened.kind, "screen", screened.mode, screened.country ?? "unknown", screened.lang);
+  if (blocked && crisisCard) {
+    return NextResponse.json(
+      { ok: false, error: "crisis", crisis: blocked, message: blocked.message, canContinue: blocked.kind === "emergency" },
+      { status: 200 },
+    );
+  }
+  // An older page can't show the card: never a routine plan from a suicide statement. Setup is
+  // saved without one, and the numbers go into their conversation.
+  const noPlanFromThis = blocked?.kind === "suicide";
+  const skipIntake = skip || skipSetup || noPlanFromThis;
   if (!skipIntake && !intake.trim() && attachments.length === 0) {
     return NextResponse.json({ ok: false, error: "intake_required" }, { status: 400 });
   }
@@ -135,7 +159,6 @@ export async function POST(request: NextRequest) {
   const displayName = (user.user_metadata?.display_name as string | undefined) ?? user.email ?? "";
   const preferredChannel = CHAT_CHANNEL_MAP[effectiveChannel] ?? "in_app";
   const preferredCheckinChannel = primaryCheckin(preferredCheckinChannels);
-  const resolvedTimezone = isValidTimeZone(timezone) ? timezone.trim() : null;
 
   const profilePayload: Record<string, unknown> = {
     id: user.id,
@@ -174,17 +197,20 @@ export async function POST(request: NextRequest) {
   }
 
   if (profileError) {
-    return NextResponse.json({ ok: false, error: profileError.message }, { status: 500 });
+    return NextResponse.json({ ok: false, error: profileError.message, ...(screened ? { crisis: screened } : {}) }, { status: 500 });
   }
 
   if (skipIntake) {
+    if (noPlanFromThis && blocked) {
+      await insertConversationTurn(supabase, user.id, null, intake.trim(), crisisChatText(blocked));
+    }
     await supabase.auth.updateUser({
       data: {
         onboarding_complete: true,
         ...(resolvedTimezone ? { timezone: resolvedTimezone } : {}),
       },
     });
-    return NextResponse.json({ ok: true, skipped: true, skipSetup: Boolean(skipSetup) });
+    return NextResponse.json({ ok: true, skipped: true, skipSetup: Boolean(skipSetup), ...(blocked ? { crisis: blocked } : {}) });
   }
 
   const { data: existingPlan, error: existingPlanError } = await supabase
@@ -196,7 +222,7 @@ export async function POST(request: NextRequest) {
     .maybeSingle();
 
   if (existingPlanError) {
-    return NextResponse.json({ ok: false, error: existingPlanError.message }, { status: 500 });
+    return NextResponse.json({ ok: false, error: existingPlanError.message, ...(screened ? { crisis: screened } : {}) }, { status: 500 });
   }
 
   if (existingPlan) {
@@ -216,6 +242,7 @@ export async function POST(request: NextRequest) {
         next_step: existingPlan.next_step,
       },
       existing: true,
+      ...(screened ? { crisis: screened } : {}),
     });
   }
 
@@ -225,10 +252,12 @@ export async function POST(request: NextRequest) {
     return excerpt ? `${file.name}: ${excerpt.slice(0, 500)}` : file.name;
   });
   const traceCtx = newAiTrace({ distinctId: user.id });
-  const plan = await withTimeout(
+  const plan = await withTimeout<PlanDraft>(
     withAiTrace(traceCtx, () => draftPlanFromIntake(intake, attachmentNotes)),
-    inferJourneyDraft(intake, attachmentNotes),
+    { ...inferJourneyDraft(intake, attachmentNotes), unchecked: true, template: true },
   );
+  const crisis = planCrisis(intake, sanitizedAttachments.map((file) => file.text ?? ""), plan, screened, person);
+  if (crisis && !screened) console.info("[onboarding] crisis:", crisis.kind, plan.safety ? "model" : plan.unchecked ? "unchecked" : "file", "alongside");
 
   let createdPlan: { id: string } | null = null;
   {
@@ -262,11 +291,11 @@ export async function POST(request: NextRequest) {
         .select("id")
         .single();
       if (retry.error || !retry.data) {
-        return NextResponse.json({ ok: false, error: retry.error?.message ?? "Could not create Care plan" }, { status: 500 });
+        return NextResponse.json({ ok: false, error: retry.error?.message ?? "Could not create Care plan", ...(crisis ? { crisis } : {}) }, { status: 500 });
       }
       createdPlan = retry.data;
     } else {
-      return NextResponse.json({ ok: false, error: first.error?.message ?? "Could not create Care plan" }, { status: 500 });
+      return NextResponse.json({ ok: false, error: first.error?.message ?? "Could not create Care plan", ...(crisis ? { crisis } : {}) }, { status: 500 });
     }
   }
 
@@ -318,9 +347,7 @@ export async function POST(request: NextRequest) {
 
   const followUpChannel = firstCheckIn.channel;
   const whenLabel = formatCheckInWhenForCopy(firstCheckIn.when, userTimeZone);
-  const assistantCopy =
-    `I’ve built a Care plan from what you shared — tailored to you, not a template — and scheduled a check-in for ${whenLabel}. ` +
-    `We can change the timing anytime.`;
+  const assistantCopy = withCrisisCard(planReadyCopy(plan, whenLabel), crisis);
 
   const userMessage = (intake.trim() || "I shared some notes/documents for Nura to organise.").trim();
   const messageAttachments = sanitizedAttachments.map((file) => ({
@@ -399,5 +426,15 @@ export async function POST(request: NextRequest) {
     },
   });
 
-  return NextResponse.json({ ok: true, plan });
+  return NextResponse.json({
+    ok: true,
+    plan: {
+      title: plan.title,
+      category: plan.category,
+      why_this_exists: plan.why_this_exists,
+      current_focus: plan.current_focus,
+      next_step: plan.next_step,
+    },
+    ...(crisis ? { crisis } : {}),
+  });
 }

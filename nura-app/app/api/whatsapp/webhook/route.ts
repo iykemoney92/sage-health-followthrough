@@ -14,6 +14,7 @@ import {
   resolveDecision,
   applyPlanDecision,
   applyNextCheckIn,
+  replyWithSeriesEnd,
   insertConversationTurn,
   type PlanSummary,
   type PlanContext,
@@ -560,12 +561,14 @@ async function handleInboundMessage(parsed: z.infer<typeof inboundSchema>) {
     logger.error("whatsapp_webhook.plan_decision_failed", { message: planError });
   }
 
+  const reply = replyWithSeriesEnd(decision, planId, timeZone);
+
   const { error: conversationError } = await insertConversationTurn(
     supabase,
     ownerId,
     planId,
     content,
-    decision.reply,
+    reply,
     media.map((item) => ({ name: item.name, kind: item.kind })),
   );
   if (conversationError) {
@@ -606,7 +609,7 @@ async function handleInboundMessage(parsed: z.infer<typeof inboundSchema>) {
       .eq("owner_id", ownerId);
   }
 
-  const outbound = await sendWhatsappText(phone, decision.reply);
+  const outbound = await sendWhatsappText(phone, reply);
   if (outbound.error) {
     logger.error("whatsapp_webhook.outbound_failed", { phase: "conversation", error: outbound.error });
   }

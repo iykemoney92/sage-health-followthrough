@@ -12,7 +12,8 @@ import {
 /**
  * `safety` is set when the model sees suicidal thoughts, self-harm, stockpiling tablets
  * ("suicide") or a medical emergency ("emergency") in the text. Try-first shows crisis numbers
- * instead of a plan when it is set; the deterministic screen in crisis-lines.ts runs first.
+ * instead of a plan when it is set; onboarding and "new Care plan" show them with the plan
+ * (intake-crisis.ts). The deterministic screen in crisis-lines.ts runs first.
  */
 export type PlanDraft = JourneyDraftFields & {
   safety?: CrisisKind;
@@ -22,6 +23,8 @@ export type PlanDraft = JourneyDraftFields & {
    * crisis lines next to it (1 Dec 2026 eval: these paths returned a plan with no numbers).
    */
   unchecked?: true;
+  /** The keyword fallback, not written by the model: never call it "tailored to you". */
+  template?: true;
 };
 
 const SAFETY_RULE =
@@ -43,7 +46,7 @@ export async function draftPlanFromIntake(
   attachmentNotes: string[] = [],
 ): Promise<PlanDraft> {
   const inferred = inferJourneyDraft(intake, attachmentNotes);
-  const fallback: PlanDraft = { ...inferred, unchecked: true };
+  const fallback: PlanDraft = { ...inferred, unchecked: true, template: true };
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return fallback;
 
@@ -92,16 +95,19 @@ export async function draftPlanFromIntake(
       .replace(/```\s*$/, "");
     const parsed = JSON.parse(cleaned);
     const safety = parseSafety(parsed.safety);
-    if (safety) return { ...inferred, safety };
     if (!parsed.title || !parsed.why_this_exists || !parsed.current_focus || !parsed.next_step) {
-      return fallback;
+      // The check did come back here, so the flag stands even without a usable plan.
+      return safety ? { ...inferred, safety, template: true } : fallback;
     }
+    // A flag never costs them the plan (9 Dec 2026: a new parent's feeding check-ins were flagged
+    // "suicide" and a good plan was swapped for the generic one). Callers decide what to show.
     return {
       title: normalizeJourneyTitle(String(parsed.title), inferred.title),
       category: isPlanCategory(parsed.category) ? parsed.category : inferred.category,
       why_this_exists: String(parsed.why_this_exists),
       current_focus: String(parsed.current_focus),
       next_step: String(parsed.next_step),
+      ...(safety ? { safety } : {}),
     };
   } catch {
     return fallback;

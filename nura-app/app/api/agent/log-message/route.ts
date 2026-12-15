@@ -3,7 +3,7 @@ import { z } from "zod";
 import { loadRoutineTimes, saveRoutineTimes } from "@/lib/domain/routine-times";
 import { enforceThreadLimit, requirePlusAccess } from "@/lib/billing/subscription";
 import { getSupabaseServerClient } from "@/lib/integrations/supabase";
-import { resolveDecision, applyPlanDecision, applyNextCheckIn, insertConversationTurn, type PlanContext, type HistoryTurn } from "@/lib/domain/message-intake";
+import { resolveDecision, applyPlanDecision, applyNextCheckIn, replyWithSeriesEnd, insertConversationTurn, type PlanContext, type HistoryTurn } from "@/lib/domain/message-intake";
 import { resolveUserTimeZone } from "@/lib/domain/user-timezone";
 import { withAiTrace } from "@/lib/ai/trace";
 
@@ -128,7 +128,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: planError }, { status: 500 });
   }
 
-  const { error: conversationError } = await insertConversationTurn(supabase, ownerId, planId, content, decision.reply);
+  const reply = replyWithSeriesEnd(decision, planId, timeZone);
+
+  const { error: conversationError } = await insertConversationTurn(supabase, ownerId, planId, content, reply);
   if (conversationError) {
     return NextResponse.json({ ok: false, error: conversationError }, { status: 500 });
   }
@@ -147,9 +149,9 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({
     ok: true,
-    reply: decision.reply,
+    reply,
     planId,
     planTitle,
-    message: `Relay this to the user in your own warm, concise words: ${decision.reply}`,
+    message: `Relay this to the user in your own warm, concise words: ${reply}`,
   });
 }

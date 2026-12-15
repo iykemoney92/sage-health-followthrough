@@ -477,8 +477,11 @@ const IDIOMS: RegExp[] = [
 /** A past event, not something happening now ("had a heart attack last year", "used to self-harm"). */
 const PAST =
   /\b(last (year|month|week|summer|winter|spring|autumn|fall|christmas|time)|(years?|months?|weeks?|decades?) ago|a (while|long time|few (years|months|weeks)) (ago|back)|used to|back in|in (19|20)\d\d|in the past|history of|since (his|her|my|their) (stroke|heart attack|op|operation|surgery|fall)|since (he|she|they) (died|passed)|recover(ed|ing|y)|after (his|her|my|their) (stroke|heart attack)|doing (much |a lot )?better)\b/;
-/** ...unless it's also happening now. */
-const PRESENT = /\b(right now|at the moment|tonight|again|just now|currently|happening|this (morning|afternoon|evening))\b/;
+/**
+ * ...unless it's also happening now. "I had a baby three weeks ago and I keep thinking about hurting
+ * myself" is now, not three weeks ago (15 Dec 2026).
+ */
+const PRESENT = /\b(keeps? (on )?(thinking|wanting|having|getting|feeling)|(can't|cannot|cant) stop (thinking|feeling|wanting)|right now|at the moment|tonight|again|just now|currently|happening|this (morning|afternoon|evening))\b/;
 
 /** A song, film or book title or quote, not the person's own words. */
 const QUOTE = /\b(song|songs|lyrics?|film|movie|book|novel|track|album|sings?|singing|title|quote|tv show|series|episode|poem)\b/;

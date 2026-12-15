@@ -11,6 +11,7 @@ import {
   type PlanCategory,
 } from "@/lib/domain/journey-naming";
 import { NURA_CORE_IDENTITY, NURA_SAFETY_BOUNDARIES, NURA_TONE } from "@/lib/domain/nura-persona";
+import { seriesBookedNote } from "@/lib/domain/checkin-series";
 import { chatSafetyCountryNote, crisisChatText, screenChatMessage, withCrisisLines, withFallbackHelp } from "@/lib/domain/chat-crisis";
 import { primaryCheckinChannel } from "@/lib/domain/checkin-channel";
 import { withTimeout } from "@/lib/domain/with-timeout";
@@ -602,7 +603,14 @@ async function avoidSameDayCollision(
   return candidate;
 }
 
-function generateRecurringOccurrences(start: Date, recurrence: "daily" | "weekdays" | "weekly"): Date[] {
+/**
+ * A recurring ask is laid down as a fixed run of check-ins (30 daily, 22 weekday, 8 weekly). Nothing
+ * tops it up, so the run is also the limit on what one message can book: calls and messages that
+ * cost money, and that nobody may still want months later. The limit stays; the person is told when
+ * the run ends, when it is booked and again with its last check-in (lib/domain/checkin-series.ts).
+ * Until 15 Dec 2026 a daily series simply stopped.
+ */
+export function generateRecurringOccurrences(start: Date, recurrence: "daily" | "weekdays" | "weekly"): Date[] {
   const occurrences: Date[] = [];
   const cursor = new Date(start);
 
@@ -641,6 +649,15 @@ export function checkInInstantIso(when: string, timeZone: string): string {
     if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
   }
   return wallTimeInTimeZoneToUtcIso(raw, timeZone);
+}
+
+/** Nura's reply, saying when a newly booked series ends and how to carry on. Others unchanged. */
+export function replyWithSeriesEnd(decision: NuraDecision, planId: string | null, timeZone: string = DEFAULT_TIME_ZONE): string {
+  const next = decision.next_check_in;
+  if (!planId || !next?.recurrence || next.recurrence === "none") return decision.reply;
+  const last = generateRecurringOccurrences(new Date(checkInInstantIso(next.when, timeZone)), next.recurrence).at(-1);
+  if (!last || Number.isNaN(last.getTime())) return decision.reply;
+  return `${decision.reply}\n\n${seriesBookedNote(last, timeZone)}`;
 }
 
 export async function applyNextCheckIn(
