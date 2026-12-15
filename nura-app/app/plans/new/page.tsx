@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { CrisisCard } from "@/components/crisis-card";
 import { NuraLogo } from "@/components/nura-logo";
 import { PhoneNumberInput } from "@/components/phone-number-input";
 import { guessTimeZoneFromPhoneDigits } from "@/lib/timezone";
@@ -32,6 +33,7 @@ import {
   voiceRecordingFileName,
   voiceUnavailableMessage,
 } from "@/lib/client/voice-recording";
+import type { CrisisGuidance } from "@/lib/domain/crisis-lines";
 import { applyIntakePrompt, onboardingInterests, promptsForInterests } from "@/lib/onboarding/intake-prompts";
 
 type IntakeAttachment = {
@@ -164,6 +166,9 @@ export default function NewCarePlanPage() {
   const [channelError, setChannelError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // Crisis or emergency words in what they wrote: the numbers to call, on their own screen.
+  // `then` is set once the plan is saved, and runs when they press Continue.
+  const [crisis, setCrisis] = useState<{ card: CrisisGuidance; canContinue?: boolean; then?: () => void } | null>(null);
   const [planFor, setPlanFor] = useState<PlanFor>("me");
   // A link such as /plans/new?for=someone (the Christmas card on Today) starts on "Someone I care for".
   useEffect(() => {
@@ -365,7 +370,7 @@ export default function NewCarePlanPage() {
     }
   };
 
-  const submitCarePlan = async () => {
+  const submitCarePlan = async (options?: { notEmergency?: boolean }) => {
     if (submitting) return;
     const forSomeone = planFor === "someone";
     if (forSomeone) {
@@ -393,6 +398,9 @@ export default function NewCarePlanPage() {
         body: JSON.stringify({
           interests: selected,
           intake,
+          crisisCard: true,
+          notEmergency: options?.notEmergency ?? false,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || undefined,
           checkinChannels: forSomeone ? ["voice"] : checkinChannels,
           careRecipient: forSomeone
             ? {
@@ -413,6 +421,13 @@ export default function NewCarePlanPage() {
         }),
       });
       const data = await res.json().catch(() => null);
+      if (data?.error === "crisis" && data.crisis) {
+        setCrisis({ card: data.crisis, canContinue: data.canContinue === true });
+        setSubmitting(false);
+        return;
+      }
+      // Plus or plan limit, or a failed save: the numbers first, then what went wrong.
+      if (!res.ok && data?.crisis) setCrisis({ card: data.crisis });
       if (res.status === 402) {
         track("care_plan_create_fail", { error: "plus_required" });
         setSubmitError(data?.message ?? "Nura Plus is needed for more Care plans.");
@@ -435,6 +450,19 @@ export default function NewCarePlanPage() {
         throw new Error(data?.error ?? "create_failed");
       }
       track("care_plan_create_success", { source: "plans_new", plan_for: forSomeone ? "someone" : "me" });
+      if (data.crisis) {
+        // The numbers stay up until they press Continue.
+        setCrisis({
+          card: data.crisis,
+          then: () => {
+            if (data.careRecipient?.share) {
+              setCreated({ planId: data.planId, firstName: data.careRecipient.firstName, share: data.careRecipient.share });
+            } else router.push(`/plans/${data.planId}`);
+          },
+        });
+        setSubmitting(false);
+        return;
+      }
       toast({ tone: "success", title: "Care plan ready", message: data.plan?.title ?? "Opened" });
       if (data.careRecipient?.share) {
         // One more screen: send them the link to agree, from the owner's own phone.
@@ -445,10 +473,41 @@ export default function NewCarePlanPage() {
       router.push(`/plans/${data.planId}`);
     } catch {
       track("care_plan_create_fail", { error: "create_failed" });
-      setSubmitError("Couldn’t start that Care plan. Please try again.");
+      // No answer came back, so nothing read what they wrote: say who to call as well.
+      setSubmitError(
+        "Couldn’t start that Care plan. Please try again. If you or someone else is in danger or thinking about suicide, call your local emergency number now, or find a free helpline at findahelpline.com.",
+      );
       setSubmitting(false);
     }
   };
+
+  if (crisis) {
+    const then = crisis.then;
+    return (
+      <main className="mobile-onboarding crisis-screen">
+        <CrisisCard
+          crisis={crisis.card}
+          onBack={then ? undefined : () => setCrisis(null)}
+          onNotEmergency={
+            crisis.canContinue
+              ? () => {
+                  setCrisis(null);
+                  void submitCarePlan({ notEmergency: true });
+                }
+              : undefined
+          }
+          onContinue={
+            then
+              ? () => {
+                  setCrisis(null);
+                  then();
+                }
+              : undefined
+          }
+        />
+      </main>
+    );
+  }
 
   return (
     <main className="mobile-onboarding care-plan-create">

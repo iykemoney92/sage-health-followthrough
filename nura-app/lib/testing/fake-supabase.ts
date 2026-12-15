@@ -4,7 +4,7 @@
  */
 export type FakeQuery = {
   table: string;
-  op: "select" | "update" | "insert" | "delete";
+  op: "select" | "update" | "insert" | "upsert" | "delete";
   values?: Record<string, unknown>;
   filters: Array<[string, string, unknown]>;
   selected?: string;
@@ -42,6 +42,11 @@ export function fakeSupabase(handler: FakeHandler = () => undefined, authUser: R
     };
     chain.insert = (values: Record<string, unknown>) => {
       q.op = "insert";
+      q.values = values;
+      return chain;
+    };
+    chain.upsert = (values: Record<string, unknown>) => {
+      q.op = "upsert";
       q.values = values;
       return chain;
     };

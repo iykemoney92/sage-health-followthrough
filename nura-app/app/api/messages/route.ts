@@ -5,7 +5,7 @@ import { enforceThreadLimit, getSubscriptionAccess, requirePlusAccess } from "@/
 import { hasUsedFreeCheckIn } from "@/lib/billing/free-checkin";
 import { aiConsentRequiredResponse, hasAiConsent } from "@/lib/ai-consent";
 import { getSessionUser, getSupabaseSessionClient } from "@/lib/integrations/supabase-server";
-import { resolveDecision, applyPlanDecision, applyNextCheckIn, insertConversationTurn, extractPhoneNumber, type PlanContext, type HistoryTurn, type MissedCheckIn } from "@/lib/domain/message-intake";
+import { resolveDecision, applyPlanDecision, applyNextCheckIn, replyWithSeriesEnd, insertConversationTurn, extractPhoneNumber, type PlanContext, type HistoryTurn, type MissedCheckIn } from "@/lib/domain/message-intake";
 import { processAttachments } from "@/lib/ai/attachments";
 import { newAiTrace, withAiTrace } from "@/lib/ai/trace";
 import { getSupabaseAdminClient } from "@/lib/auth/supabase-admin";
@@ -275,12 +275,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: planError }, { status: 500 });
   }
 
+  // Without Plus the check-ins are skipped, so no "booked until" for them.
+  const reply = checkInAccess?.hasPlus === false ? decision.reply : replyWithSeriesEnd(decision, planId, timeZone);
+
   const { error: conversationError } = await insertConversationTurn(
     supabase,
     user.id,
     planId,
     storedContent,
-    decision.reply,
+    reply,
     sanitizedAttachments.map((file) => ({
       name: file.name,
       kind: file.kind === "image" || file.kind === "audio" || file.kind === "document" ? file.kind : "file",
@@ -333,7 +336,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ok: true, reply: decision.reply, planId, planTitle, transcript: voiceNotes.length > 0 ? storedContent : null });
+  return NextResponse.json({ ok: true, reply, planId, planTitle, transcript: voiceNotes.length > 0 ? storedContent : null });
 }
 
 async function loadCheckInAccess(ownerId: string) {

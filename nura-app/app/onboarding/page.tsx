@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
+import { CrisisCard } from "@/components/crisis-card";
 import { NuraLogo } from "@/components/nura-logo";
 import { PhoneNumberInput } from "@/components/phone-number-input";
 import { PushNotificationsToggle } from "@/components/push-notifications-toggle";
@@ -31,6 +32,7 @@ import { UpgradeCta } from "@/components/upgrade-cta";
 import { useToast } from "@/components/toast";
 import { WhatsAppOpenButton } from "@/components/whatsapp-open-button";
 import { track } from "@/lib/analytics";
+import type { CrisisGuidance } from "@/lib/domain/crisis-lines";
 import { CARD_TRIAL_DAYS } from "@/lib/billing/trial";
 import {
   pickRecorderMimeType,
@@ -258,6 +260,9 @@ function OnboardingFlow() {
     router.replace("/today");
   };
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // Crisis or emergency words in what they wrote: the numbers to call, on their own screen.
+  // "blocked": nothing is saved yet. "failed": saving went wrong. "saved": setup is done.
+  const [crisis, setCrisis] = useState<{ card: CrisisGuidance; stage: "blocked" | "failed" | "saved"; canContinue?: boolean } | null>(null);
   const [skippingSetup, setSkippingSetup] = useState(false);
   const [listening, setListening] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
@@ -555,7 +560,13 @@ function OnboardingFlow() {
     setStep((current) => current + 1);
   };
 
-  const completeOnboarding = async (options?: { skipIntake?: boolean }) => {
+  // WhatsApp next (if chosen), then optional trial paywall last before dashboard.
+  const afterSaved = () => {
+    if (needsWhatsappLink) setStep(6);
+    else afterWhatsapp();
+  };
+
+  const completeOnboarding = async (options?: { skipIntake?: boolean; notEmergency?: boolean }) => {
     if (submitting || skippingSetup) return;
     if (!assertChannelsReady() || !assertPhoneReady()) {
       setStep(5);
@@ -580,11 +591,19 @@ function OnboardingFlow() {
             ? []
             : intakeAttachments.map(({ name, type, kind, text, base64 }) => ({ name, type, kind, text, base64 })),
           skip,
+          crisisCard: true,
+          notEmergency: options?.notEmergency ?? false,
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || undefined,
         }),
       });
       const data = await res.json().catch(() => null);
+      if (data?.error === "crisis" && data.crisis) {
+        setCrisis({ card: data.crisis, stage: "blocked", canContinue: data.canContinue === true });
+        setSubmitting(false);
+        return;
+      }
       if (!res.ok) {
+        if (data?.crisis) setCrisis({ card: data.crisis, stage: "failed" });
         if (data?.error === "phone_required") {
           setPhoneError("A phone number is required for WhatsApp or phone check-ins.");
           setStep(5);
@@ -612,12 +631,17 @@ function OnboardingFlow() {
       clearTryFirst();
       clearOnboardingProgress();
 
-      // WhatsApp next (if chosen), then optional trial paywall last before dashboard.
-      if (needsWhatsappLink) setStep(6);
-      else afterWhatsapp();
+      // The numbers stay up until they press Continue.
+      if (data?.crisis) setCrisis({ card: data.crisis, stage: "saved" });
+      else afterSaved();
       setSubmitting(false);
     } catch {
-      setSubmitError("Something went wrong saving that. Please try again.");
+      // No answer came back, so nothing read what they wrote: say who to call as well.
+      setSubmitError(
+        `Something went wrong saving that. Please try again.${
+          skip ? "" : " If you or someone else is in danger or thinking about suicide, call your local emergency number now, or find a free helpline at findahelpline.com."
+        }`,
+      );
       setSubmitting(false);
     }
   };
@@ -777,6 +801,47 @@ function OnboardingFlow() {
     }
     void startVoiceRecording();
   };
+
+  if (crisis) {
+    return (
+      <main className="mobile-onboarding crisis-screen">
+        <CrisisCard
+          crisis={crisis.card}
+          onBack={
+            crisis.stage === "saved"
+              ? undefined
+              : () => {
+                  // Back to what they wrote; after a failed save, to the button that tries again.
+                  if (crisis.stage === "blocked") setStep(4);
+                  setCrisis(null);
+                }
+          }
+          onNotEmergency={
+            crisis.stage === "blocked" && crisis.canContinue
+              ? () => {
+                  setCrisis(null);
+                  void completeOnboarding({ notEmergency: true });
+                }
+              : undefined
+          }
+          onContinue={
+            crisis.stage === "saved"
+              ? () => {
+                  setCrisis(null);
+                  afterSaved();
+                }
+              : crisis.stage === "blocked" && !crisis.canContinue
+                ? () => {
+                    // Finish setup without making a plan out of it.
+                    setCrisis(null);
+                    void completeOnboarding({ skipIntake: true });
+                  }
+                : undefined
+          }
+        />
+      </main>
+    );
+  }
 
   return (
     <main className={`onboarding mobile-onboarding step-${step}`}>
