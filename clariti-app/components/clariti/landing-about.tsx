@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CARD_TRIAL_DAYS } from "@/lib/billing/trial";
 import { GUIDES } from "@/lib/content/guides";
 import { TOPICS } from "@/lib/content/topics";
+import { SocialLinks } from "@/components/social-links";
 
 // Server-rendered on purpose: this is the part of "/" a search engine reads.
 // Every claim here is one the product makes elsewhere — llms.txt, the billing
@@ -138,6 +139,7 @@ export function LandingAbout() {
           <Link href="/faq">FAQ</Link> · <Link href="/videos">Videos</Link> ·{" "}
           <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link>
         </p>
+        <SocialLinks placement="landing_footer" />
         {/* Altern's free listing requires its badge on the homepage, and its
             checker looks for this exact link, so it stays in the server HTML.
             A plain <img>: next/image would proxy the URL and break the check. */}

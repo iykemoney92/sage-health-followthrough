@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SocialLinks } from "@/components/social-links";
 import { ClaritiShell } from "@/components/clariti-shell";
 import { RADILY_PHRASES_URL } from "@/lib/content/guide-links";
 import { GUIDES } from "@/lib/content/guides";
@@ -80,6 +81,7 @@ export default function GuidesIndex() {
           <a href={RADILY_PHRASES_URL}>radiology report phrase guides</a> cover it. Everything here is general
           information, not medical or financial advice.
         </p>
+        <SocialLinks placement="guides_index" center />
       </section>
     </ClaritiShell>
   );

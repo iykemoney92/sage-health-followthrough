@@ -26,6 +26,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { ClaritiShell } from "@/components/clariti-shell";
 import { DeleteAccountButton } from "@/components/delete-account-button";
 import { ExportDataButton } from "@/components/export-data-button";
+import { SocialLinks } from "@/components/social-links";
 import {
   ANALYTICS_CONSENT_EVENT,
   getAnalyticsConsent,
@@ -440,6 +441,11 @@ export default function SettingsPage() {
             Export gives you every row Clariti holds for your account as a JSON file. Delete removes all of it —
             documents, analyses, videos and check-ins — permanently, and cannot be undone.
           </p>
+        </section>
+
+        <section className="settings-section">
+          <h2 className="settings-section-title">Follow Clariti</h2>
+          <SocialLinks placement="settings" />
         </section>
 
         <div className="settings-danger">

@@ -9,6 +9,7 @@ import { LandingNavChrome } from "@/components/landing-nav-chrome";
 import { StoreBadges } from "@/components/store-badges";
 import { TrackedLink } from "@/components/tracked-link";
 import { TryFirst } from "@/components/try-first";
+import { SocialLinks } from "@/components/social-links";
 import { getSessionUser } from "@/lib/integrations/supabase-server";
 import { NURA_PRODUCT } from "@/lib/product/nura-story";
 import "./landing.css";
@@ -41,6 +42,11 @@ const appJsonLd = {
     "https://apps.apple.com/app/id6804203569",
     "https://play.google.com/store/apps/details?id=app.usenura.mobile",
     "https://alternativeto.net/software/nura-zapx-labs-/",
+    "https://www.tiktok.com/@nura.ai4",
+    "https://www.youtube.com/@usenuraai",
+    "https://www.facebook.com/people/Nura/61595134773792/",
+    "https://www.linkedin.com/showcase/usenura/",
+    "https://www.pinterest.com/usenura/",
   ],
 };
 
@@ -255,6 +261,7 @@ export default async function LandingPage() {
           <NuraLogo compact />
           <p>{NURA_PRODUCT.footerLine}</p>
           <StoreBadges placement="footer" compact />
+          <SocialLinks placement="landing_footer" />
           <p className="landing-crisis-line">{NURA_PRODUCT.crisisLine}</p>
           {/* There's An AI For That verification badge. It must stay on this page
               only (not a shared layout) so TAAFT's crawler verifies usenura.app. */}

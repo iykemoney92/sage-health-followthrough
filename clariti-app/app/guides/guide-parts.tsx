@@ -5,6 +5,7 @@ import { WebOnly } from "@/components/web-only";
 import { CARD_TRIAL_DAYS } from "@/lib/billing/trial";
 import { APP_STORE_URL, GUIDE_APP_HREF, GUIDE_PLAY_HREF } from "@/lib/content/guide-links";
 import { toolForGuide } from "@/lib/content/tools";
+import { SocialLinks } from "@/components/social-links";
 
 // Pieces every /guides/[slug] page shares, whichever list the guide comes from.
 
@@ -45,6 +46,7 @@ export function GuideFoot({ invented }: { invented: boolean }) {
       General information, not medical or financial advice.{invented ? " The examples on this page are invented." : ""}{" "}
       Clariti explains paperwork in plain language; it does not diagnose or replace advice from your doctor, pharmacist
       or insurer.
+      <SocialLinks placement="guide_footer" center />
     </footer>
   );
 }

@@ -7548,6 +7548,9 @@ body::before {
 /* App Store / Google Play buttons (web only; hidden inside the native shells). */
 .store-badges{display:flex;flex-wrap:wrap;gap:10px}
 .store-badge{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:7px 16px 7px 12px;border-radius:12px;background:#12161c;color:#fff;text-decoration:none;line-height:1.05;border:1px solid #12161c;transition:transform .15s ease,background .15s ease}
+/* Page and footer link colours (".landing-page a" and the like) outrank .store-badge and turned the
+   writing dark on this black button, so the white has to win everywhere the button is placed. */
+.store-badge,.store-badge:visited,.store-badge:hover,.store-badge span,.store-badge small,.store-badge b{color:#fff !important}
 .store-badge:hover{background:#000;transform:translateY(-1px)}
 .store-badge svg{width:24px;height:24px;flex:none}
 .store-badge span{display:flex;flex-direction:column;text-align:left}
