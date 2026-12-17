@@ -92,38 +92,47 @@ describe("createClaudeMessage", () => {
 
   it("never sends fewer than the minimum output tokens, on either route", async () => {
     maxTokensSeen.length = 0;
-    directResult = async () => {
+    gatewayResult = async () => {
       throw apiError(529, "overloaded");
     };
-    gatewayResult = async () => ok;
+    directResult = async () => ok;
     await createClaudeMessage("test", { ...params, max_tokens: 300 });
     expect(maxTokensSeen).toEqual([CLAUDE_MIN_MAX_TOKENS, CLAUDE_MIN_MAX_TOKENS]);
 
     maxTokensSeen.length = 0;
-    directResult = async () => ok;
+    gatewayResult = async () => ok;
     await createClaudeMessage("test", { ...params, max_tokens: 8000 });
     expect(maxTokensSeen).toEqual([8000]);
   });
 
-  it("uses Anthropic directly when it works", async () => {
-    directResult = async () => ok;
+  it("uses AI Gateway first, so calls draw on the team's Claude credit", async () => {
+    gatewayResult = async () => ok;
     await expect(createClaudeMessage("test", params)).resolves.toBe(ok);
+    expect(calls).toEqual([{ baseURL: "https://ai-gateway.vercel.sh", apiKey: "oidc-token", model: "anthropic/claude-sonnet-5" }]);
+    expect(errorLog).not.toHaveBeenCalled();
+  });
+
+  it("retries on Nura's own Anthropic key when the gateway is out of credit, and logs it", async () => {
+    gatewayResult = async () => {
+      throw apiError(402, "insufficient funds");
+    };
+    directResult = async () => ok;
+    await expect(createClaudeMessage("chat", params)).resolves.toBe(ok);
+    expect(calls[1]).toEqual({ baseURL: undefined, apiKey: "direct-key", model: "claude-sonnet-5" });
+    expect(String(errorLog.mock.calls[0][0])).toMatch(/^\[AI DOWN\] AI Gateway failed \(billing\) for chat; served via Anthropic direct/);
+  });
+
+  it("goes direct without an outage log when there is no gateway credential", async () => {
+    const { getVercelOidcToken } = await import("@vercel/oidc");
+    vi.mocked(getVercelOidcToken).mockRejectedValueOnce(new Error("no token"));
+    directResult = async () => ok;
+    await expect(createClaudeMessage("chat", params)).resolves.toBe(ok);
     expect(calls).toEqual([{ baseURL: undefined, apiKey: "direct-key", model: "claude-sonnet-5" }]);
     expect(errorLog).not.toHaveBeenCalled();
   });
 
-  it("retries through AI Gateway when Anthropic is out of credit, and logs it", async () => {
-    directResult = async () => {
-      throw apiError(400, "Your credit balance is too low to access the Anthropic API.");
-    };
-    gatewayResult = async () => ok;
-    await expect(createClaudeMessage("chat", params)).resolves.toBe(ok);
-    expect(calls[1]).toEqual({ baseURL: "https://ai-gateway.vercel.sh", apiKey: "oidc-token", model: "anthropic/claude-sonnet-5" });
-    expect(String(errorLog.mock.calls[0][0])).toMatch(/^\[AI DOWN\] Anthropic direct failed \(billing\) for chat; served via AI Gateway/);
-  });
-
-  it("does not retry a bad request through the gateway", async () => {
-    directResult = async () => {
+  it("does not retry a bad request on the other route", async () => {
+    gatewayResult = async () => {
       throw apiError(400, "messages: field required");
     };
     await expect(createClaudeMessage("chat", params)).rejects.toBeInstanceOf(Anthropic.APIError);
@@ -131,11 +140,11 @@ describe("createClaudeMessage", () => {
   });
 
   it("throws AiUnavailableError and logs loudly when both routes fail", async () => {
-    directResult = async () => {
+    gatewayResult = async () => {
       throw apiError(529, "overloaded");
     };
-    gatewayResult = async () => {
-      throw apiError(402, "insufficient funds");
+    directResult = async () => {
+      throw apiError(400, "Your credit balance is too low to access the Anthropic API.");
     };
     const failure = await createClaudeMessage("chat", params).catch((err) => err);
     expect(failure).toBeInstanceOf(AiUnavailableError);
@@ -146,14 +155,14 @@ describe("createClaudeMessage", () => {
   it("traces each attempt for PostHog under one trace id, failures included", async () => {
     const { withAiTrace } = await import("./trace");
     traced.length = 0;
-    directResult = async () => {
+    gatewayResult = async () => {
       throw apiError(529, "overloaded");
     };
-    gatewayResult = async () => ok;
+    directResult = async () => ok;
     await withAiTrace({ distinctId: "owner-1", sessionId: "plan-1" }, () => createClaudeMessage("message-intake/chat", params));
     expect(traced).toHaveLength(2);
-    expect(traced[0]).toMatchObject({ span: "message-intake/chat", route: "anthropic", model: "claude-sonnet-5", status: 529, distinctId: "owner-1" });
-    expect(traced[1]).toMatchObject({ route: "gateway", model: "anthropic/claude-sonnet-5", status: 200, distinctId: "owner-1" });
+    expect(traced[0]).toMatchObject({ span: "message-intake/chat", route: "gateway", model: "anthropic/claude-sonnet-5", status: 529, distinctId: "owner-1" });
+    expect(traced[1]).toMatchObject({ route: "anthropic", model: "claude-sonnet-5", status: 200, distinctId: "owner-1" });
     expect(traced[0].traceId).toBe(traced[1].traceId);
   });
 });

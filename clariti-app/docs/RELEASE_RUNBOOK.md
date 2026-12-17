@@ -230,15 +230,16 @@ Android apps without revisiting that.
 
 ### Language models
 
-Set on production 2026-09-21. Everything runs through the Vercel AI Gateway;
-`ANTHROPIC_MODEL` is only reached on the direct-Anthropic paths (the PDF file
-upload in `extract`, and as the fallback when the gateway has no auth).
+Set on production 2026-09-21. Every Claude call goes through
+`lib/ai/claude-model.ts`: the Vercel AI Gateway first, where the team's own
+Anthropic key draws on the monthly Claude API credit, then Clariti's
+`ANTHROPIC_API_KEY` with `ANTHROPIC_MODEL` if the gateway fails.
 
 | Variable | Value | Reaches |
 |---|---|---|
 | `AI_GATEWAY_MODEL` | `anthropic/claude-opus-5` | analysis, chat, video script |
-| `AI_GATEWAY_VISION_MODEL` | `anthropic/claude-sonnet-5` | photographed and scanned document extraction |
-| `ANTHROPIC_MODEL` | `claude-sonnet-5` | PDF upload extraction, and the no-gateway fallback |
+| `AI_GATEWAY_VISION_MODEL` | `anthropic/claude-sonnet-5` | reading PDFs, photos and scans |
+| `ANTHROPIC_MODEL` | `claude-sonnet-5` | the fallback when the gateway fails or has no auth |
 
 Three things worth knowing before changing any of them.
 

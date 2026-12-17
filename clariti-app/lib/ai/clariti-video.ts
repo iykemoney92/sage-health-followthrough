@@ -889,9 +889,8 @@ function trimNarration(value: string) {
 export async function designExplainerStoryboard(analysis: ClaritiVideoAnalysis, wrapModel: WrapModel = (model) => model) {
   if (analysis.videoScenes?.length === 5) return analysis.videoScenes;
 
-  const hasGatewayAuth = Boolean(process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY);
-  const hasAnthropicKey = Boolean(process.env.ANTHROPIC_API_KEY);
-  if (!hasGatewayAuth && !hasAnthropicKey) {
+  const { hasClaude } = await import("@/lib/ai/claude-model");
+  if (!hasClaude()) {
     return buildDefaultFiveScenePlan({
       analysis,
       documentNoun: getDocumentNoun(analysis),
@@ -911,17 +910,13 @@ export async function designExplainerStoryboard(analysis: ClaritiVideoAnalysis, 
   }
 
   try {
-    const { anthropic } = await import("@ai-sdk/anthropic");
+    const { claudeModel } = await import("@/lib/ai/claude-model");
     const { generateObject } = await import("ai");
     const { claritiSceneSchema } = await import("@/lib/ai/clariti-analysis");
     const { z } = await import("zod");
 
     const result = await generateObject({
-      model: wrapModel(
-        hasGatewayAuth
-          ? process.env.AI_GATEWAY_MODEL ?? "anthropic/claude-sonnet-4.6"
-          : anthropic(process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-5-20250929"),
-      ),
+      model: claudeModel("explain", wrapModel),
       schema: z.object({ videoScenes: z.array(claritiSceneSchema).length(5) }),
       // Thinking shares this budget. Claude Opus 5 runs adaptive thinking by
       // default, so a cap tuned for a non-thinking model leaves the visible

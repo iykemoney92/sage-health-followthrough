@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { anthropic } from "@ai-sdk/anthropic";
 import { generateText } from "ai";
+import { claudeModel, hasClaude } from "@/lib/ai/claude-model";
 import { z } from "zod";
 import { claritiAnalysisSchema, type ClaritiAnalysisKind } from "@/lib/ai/clariti-analysis";
 import { getClaritiKindMeta, isClaritiAnalysisKind } from "@/lib/domain/clariti-document-kinds";
@@ -539,9 +539,7 @@ async function generateGroundedFollowUp(
   analysedDocumentId: string | null = null,
   reader: ClaritiReader | null = null,
 ) {
-  const hasGatewayAuth = Boolean(process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY);
-  const hasAnthropicKey = Boolean(process.env.ANTHROPIC_API_KEY);
-  if (!hasGatewayAuth && !hasAnthropicKey) return buildGroundedFollowUp(question, analysis, documents, followUpDraft, compareCandidates);
+  if (!hasClaude()) return buildGroundedFollowUp(question, analysis, documents, followUpDraft, compareCandidates);
 
   const draftContext = followUpDraft
     ? [
@@ -581,12 +579,7 @@ async function generateGroundedFollowUp(
 
   try {
     const result = await generateText({
-      model: tracedModel(
-        hasGatewayAuth
-          ? process.env.AI_GATEWAY_MODEL ?? "anthropic/claude-sonnet-4.6"
-          : anthropic(process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-5-20250929"),
-        "chat_reply",
-      ),
+      model: claudeModel("explain", (model) => tracedModel(model, "chat_reply")),
       temperature: 0.2,
       // Reply length is held by the prompt ("under 130 words"), not by this
       // ceiling — so raising it does not make answers longer. It is raised
