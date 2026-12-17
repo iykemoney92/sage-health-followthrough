@@ -30,6 +30,7 @@ import { TrialAfterCheckIn } from "@/components/trial-after-checkin";
 import { PushAskCard } from "@/components/push-ask-card";
 import { HealthAskCard } from "@/components/health-ask-card";
 import { ChristmasVisitCard } from "@/components/christmas-visit-card";
+import { SocialLinks } from "@/components/social-links";
 import { listSharedWithMe } from "@/lib/care-circle";
 import { createWhatsappHref } from "@/lib/whatsapp-link";
 import { hasSeenWalkthrough } from "@/lib/walkthrough";
@@ -432,6 +433,10 @@ export default async function TodayPage({
               />
             </article>
             {(completedCheckIns ?? 0) > 0 ? <ReferralCard surface="today" /> : null}
+            <article className="rail-card">
+              <h3>Follow Nura</h3>
+              <SocialLinks placement="today" />
+            </article>
           </aside>
         </div>
       </div>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { NuraLogo } from "@/components/nura-logo";
 import { StoreBadges } from "@/components/store-badges";
+import { SocialLinks } from "@/components/social-links";
 import { NURA_PRODUCT } from "@/lib/product/nura-story";
 import "./legal.css";
 
@@ -70,6 +71,7 @@ export function LegalPage({ eyebrow, title, intro, sections, active, updated = "
           <NuraLogo compact href="/" />
           <p>{NURA_PRODUCT.footerLine}</p>
           <StoreBadges placement="legal_footer" compact />
+          <SocialLinks placement="legal_footer" />
         </div>
         <nav aria-label="Legal links">
           <Link href="/guides">Guides</Link>

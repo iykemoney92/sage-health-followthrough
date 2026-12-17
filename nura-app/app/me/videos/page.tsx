@@ -2,10 +2,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, Clapperboard } from "lucide-react";
 import { NuraShell } from "@/components/nura-shell";
-import { NuraSocialLinks, VideoLibrary } from "@/components/video-library";
+import { SocialLinks } from "@/components/social-links";
+import { VideoLibrary } from "@/components/video-library";
 import { getUserAvatarUrl } from "@/lib/avatar";
 import { getSessionUser, getSupabaseSessionClient } from "@/lib/integrations/supabase-server";
-import { NURA_SOCIALS } from "@/lib/nura-videos";
 
 /** The walkthrough plus short how-tos, and links out to Nura's own social accounts. */
 export default async function VideosPage() {
@@ -38,13 +38,11 @@ export default async function VideosPage() {
           <VideoLibrary />
         </section>
 
-        {NURA_SOCIALS.length > 0 && (
-          <section className="me-settings-group" aria-label="Follow Nura">
-            <div className="me-section-label">Follow Nura</div>
-            <p className="muted video-socials-note">New clips and tips land there first.</p>
-            <NuraSocialLinks />
-          </section>
-        )}
+        <section className="me-settings-group" aria-label="Follow Nura">
+          <div className="me-section-label">Follow Nura</div>
+          <p className="muted video-socials-note">New clips and tips land there first.</p>
+          <SocialLinks placement="me_videos" />
+        </section>
       </div>
     </NuraShell>
   );

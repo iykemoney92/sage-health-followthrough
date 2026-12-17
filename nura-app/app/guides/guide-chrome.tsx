@@ -2,6 +2,7 @@ import Link from "next/link";
 import { NuraLogo } from "@/components/nura-logo";
 import { StoreBadges } from "@/components/store-badges";
 import { TrackedLink } from "@/components/tracked-link";
+import { SocialLinks } from "@/components/social-links";
 import { GUIDE_SIGNUP_HREF } from "@/lib/guides";
 import { NURA_PRODUCT } from "@/lib/product/nura-story";
 import "./guides.css";
@@ -51,6 +52,7 @@ export function GuideChrome({
           <NuraLogo compact href="/" />
           <p>{NURA_PRODUCT.footerLine}</p>
           <StoreBadges placement={`${placement}_footer`} compact utmContent="guide" />
+          <SocialLinks placement={`${placement}_footer`} />
           <p className="landing-crisis-line">{NURA_PRODUCT.crisisLine}</p>
         </div>
         <nav aria-label="Site links">

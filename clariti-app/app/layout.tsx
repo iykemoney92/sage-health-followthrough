@@ -79,6 +79,7 @@ const jsonLd = {
     "https://zapxlabs.com/products/clariti",
     "https://play.google.com/store/apps/details?id=app.useclariti.mobile",
     "https://apps.apple.com/app/id6806667378",
+    "https://www.linkedin.com/showcase/useclariti-app/",
   ],
 };
 
