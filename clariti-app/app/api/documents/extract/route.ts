@@ -1,5 +1,5 @@
-import { anthropic } from "@ai-sdk/anthropic";
-import { generateText, uploadFile } from "ai";
+import { generateText } from "ai";
+import { claudeModel, hasClaude } from "@/lib/ai/claude-model";
 import { NextRequest, NextResponse } from "next/server";
 import path from "node:path";
 import { enforceRateLimit } from "@/lib/rate-limit";
@@ -161,21 +161,10 @@ function extracted(text: string, extractionMethod: ExtractionMethod, pages: Page
 }
 
 async function extractWithAiFile(buffer: Buffer, mimeType: string, filename: string) {
-  if (mimeType.startsWith("image/") && (process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY)) {
-    return extractWithVisionImages([{ data: buffer, mediaType: mimeType }], filename);
-  }
-
-  if (!process.env.ANTHROPIC_API_KEY) throw new Error("Provider file upload is not configured.");
-
-  const uploaded = await uploadFile({
-    api: anthropic,
-    data: buffer,
-    mediaType: mimeType,
-    filename,
-  });
+  if (!hasClaude()) throw new Error("Provider file upload is not configured.");
 
   const result = await generateText({
-    model: tracedModel(anthropic(process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-5-20250929"), "document_extract"),
+    model: claudeModel("read", (model) => tracedModel(model, "document_extract")),
     temperature: 0,
     // Thinking shares this budget; see lib/ai/clariti-analysis.ts.
     maxOutputTokens: 8000,
@@ -190,7 +179,9 @@ async function extractWithAiFile(buffer: Buffer, mimeType: string, filename: str
           type: "file",
           mediaType: mimeType,
           filename,
-          data: { type: "reference", reference: uploaded.providerReference },
+          // Sent inline (uploads are capped at 4.5 MB): an Anthropic file upload is tied to one key,
+          // so the Gateway could not read it.
+          data: buffer,
         },
       ],
     }],
@@ -257,19 +248,12 @@ async function extractWithVisionImages(
   images: Array<{ data: Buffer; mediaType: string; pageNumber?: number }>,
   filename: string,
 ) {
-  const hasGatewayAuth = Boolean(process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY);
-  const hasAnthropicKey = Boolean(process.env.ANTHROPIC_API_KEY);
-  if (!hasGatewayAuth && !hasAnthropicKey) {
+  if (!hasClaude()) {
     throw new Error("Scanned PDF and image reading needs Vercel AI Gateway or Anthropic configured.");
   }
 
   const result = await generateText({
-    model: tracedModel(
-      hasGatewayAuth
-        ? process.env.AI_GATEWAY_VISION_MODEL ?? process.env.AI_GATEWAY_MODEL ?? "anthropic/claude-sonnet-4.6"
-        : anthropic(process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-5-20250929"),
-      "document_extract_vision",
-    ),
+    model: claudeModel("read", (model) => tracedModel(model, "document_extract_vision")),
     temperature: 0,
     // Thinking shares this budget; see lib/ai/clariti-analysis.ts.
     maxOutputTokens: 12000,

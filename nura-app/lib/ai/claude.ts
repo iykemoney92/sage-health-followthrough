@@ -3,11 +3,12 @@ import { getVercelOidcToken } from "@vercel/oidc";
 import { currentAiTrace, traceAiGeneration, type AiTraceContext } from "@/lib/ai/trace";
 
 /**
- * Every Claude call goes through here so an outage on Nura's own Anthropic account (out of
- * credit, revoked key, overloaded, down) doesn't take the product with it: the same request is
- * retried once through Vercel AI Gateway, which bills the Vercel team instead. Only when both
- * fail does the caller get an AiUnavailableError - and then it must say so plainly rather than
- * paper over it with a canned reply (that is how the 2026-10-24 credit outage went unnoticed).
+ * Every Claude call goes through here. Vercel AI Gateway is tried first: it holds the team's own
+ * Anthropic key, so calls draw on the monthly Claude API credit, and it moves to Vercel credits by
+ * itself when that runs out. If the Gateway is down or out of credit, the same request is retried
+ * once on Nura's own Anthropic key. Only when both fail does the caller get an AiUnavailableError -
+ * and then it must say so plainly rather than paper over it with a canned reply (that is how the
+ * 2026-10-24 credit outage went unnoticed).
  */
 
 const GATEWAY_BASE_URL = "https://ai-gateway.vercel.sh";
@@ -54,7 +55,7 @@ export function classifyAiError(err: unknown): AiFailureKind | null {
 
 /**
  * Failures a second provider can get around. A bad request (malformed tool schema, too many
- * tokens) would fail the same way through the gateway, so it isn't retried.
+ * tokens) would fail the same way on the other route, so it isn't retried.
  */
 export function isProviderOutage(kind: AiFailureKind | null) {
   return kind !== null && kind !== "bad_request";
@@ -113,37 +114,39 @@ function tracer(source: string, params: CreateParams, ctx: AiTraceContext) {
  */
 export const CLAUDE_MIN_MAX_TOKENS = 2000;
 
-/** Direct Anthropic first, then AI Gateway on an outage. Throws AiUnavailableError if both fail. */
+/** AI Gateway first, then Nura's own Anthropic key on an outage. Throws AiUnavailableError if both fail. */
 export async function createClaudeMessage(source: string, requested: CreateParams): Promise<Anthropic.Message> {
   const params: CreateParams = { ...requested, max_tokens: Math.max(requested.max_tokens ?? 0, CLAUDE_MIN_MAX_TOKENS) };
-  const apiKey = process.env.ANTHROPIC_API_KEY;
   const traced = tracer(source, params, currentAiTrace());
-  let directFailure = "ANTHROPIC_API_KEY not set";
-  let directKind: AiFailureKind = "not_configured";
-
-  if (apiKey) {
-    try {
-      return await traced(() => new Anthropic({ apiKey }).messages.create(params), "anthropic", params.model);
-    } catch (err) {
-      const kind = classifyAiError(err);
-      if (!isProviderOutage(kind)) throw err;
-      directKind = kind ?? "server";
-      directFailure = describe(err);
-    }
-  }
+  let gatewayKind: AiFailureKind;
+  let gatewayFailure: string;
 
   try {
-    const message = await viaGateway(params, traced);
-    console.error(
-      `${AI_DOWN_LOG_TAG} Anthropic direct failed (${directKind}) for ${source}; served via AI Gateway instead. ${directFailure}`,
-    );
+    return await viaGateway(params, traced);
+  } catch (err) {
+    const kind = classifyAiError(err);
+    if (!isProviderOutage(kind)) throw err;
+    gatewayKind = kind ?? "server";
+    gatewayFailure = describe(err);
+  }
+
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  try {
+    if (!apiKey) throw new AiUnavailableError("not_configured", "anthropic", "ANTHROPIC_API_KEY not set");
+    const message = await traced(() => new Anthropic({ apiKey }).messages.create(params), "anthropic", params.model);
+    // Off Vercel there is usually no Gateway credential, so going direct is normal there.
+    if (gatewayKind !== "not_configured") {
+      console.error(
+        `${AI_DOWN_LOG_TAG} AI Gateway failed (${gatewayKind}) for ${source}; served via Anthropic direct instead. ${gatewayFailure}`,
+      );
+    }
     return message;
   } catch (err) {
-    const gatewayKind = classifyAiError(err) ?? "server";
+    const directKind = classifyAiError(err) ?? "server";
     console.error(
-      `${AI_DOWN_LOG_TAG} Claude unavailable for ${source}: Anthropic direct failed (${directKind}: ${directFailure}) and AI Gateway failed (${gatewayKind}: ${describe(err)}). Users are seeing the outage reply.`,
+      `${AI_DOWN_LOG_TAG} Claude unavailable for ${source}: AI Gateway failed (${gatewayKind}: ${gatewayFailure}) and Anthropic direct failed (${directKind}: ${describe(err)}). Users are seeing the outage reply.`,
     );
-    throw new AiUnavailableError(directKind === "not_configured" ? gatewayKind : directKind, source, directFailure);
+    throw new AiUnavailableError(gatewayKind === "not_configured" ? directKind : gatewayKind, source, gatewayFailure);
   }
 }
 
