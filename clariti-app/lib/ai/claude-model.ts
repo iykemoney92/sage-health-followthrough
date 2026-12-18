@@ -12,7 +12,13 @@ import { gateway, wrapLanguageModel, type LanguageModel } from "ai";
  * whether the Gateway is usable there.
  */
 
-const DEFAULT_MODEL = "claude-sonnet-4-5-20250929";
+/** Anthropic retired Sonnet 4.5 on 30 Nov 2026, so it is never used, even if ANTHROPIC_MODEL still names it. */
+const DEFAULT_MODEL = "claude-sonnet-4-6";
+
+function directModelId(): string {
+  const wanted = process.env.ANTHROPIC_MODEL?.trim();
+  return !wanted || /^claude-sonnet-4-5\b/.test(wanted) ? DEFAULT_MODEL : wanted;
+}
 
 type ModelObject = Exclude<LanguageModel, string>;
 
@@ -37,7 +43,7 @@ export type ClaudeTask = "explain" | "read";
 export function gatewayClaudeModelId(task: ClaudeTask): string {
   const explain = process.env.AI_GATEWAY_MODEL?.trim();
   const read = process.env.AI_GATEWAY_VISION_MODEL?.trim();
-  return (task === "read" ? read || explain : explain) || gatewayModelIdFor(process.env.ANTHROPIC_MODEL?.trim() || DEFAULT_MODEL);
+  return (task === "read" ? read || explain : explain) || gatewayModelIdFor(directModelId());
 }
 
 /** A bad request fails the same way on both routes, and an aborted one is no longer wanted. */
@@ -68,7 +74,7 @@ export function withFallback(primary: ModelObject, fallback: ModelObject): Model
 
 /** `wrap` is applied to each route on its own, so a failed first try and the answer are both traced. */
 export function claudeModel(task: ClaudeTask, wrap: (model: LanguageModel) => LanguageModel = (model) => model): LanguageModel {
-  const direct = () => wrap(anthropic(process.env.ANTHROPIC_MODEL?.trim() || DEFAULT_MODEL));
+  const direct = () => wrap(anthropic(directModelId()));
   if (!hasGatewayAuth()) return direct();
   const first = wrap(gateway(gatewayClaudeModelId(task)));
   if (!process.env.ANTHROPIC_API_KEY) return first;

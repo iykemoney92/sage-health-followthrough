@@ -38,6 +38,14 @@ describe("choosing the Claude route", () => {
     expect(gatewayClaudeModelId("read")).toBe("anthropic/claude-sonnet-5");
   });
 
+  it("never uses the retired Sonnet 4.5, even when ANTHROPIC_MODEL still names it", () => {
+    expect(gatewayClaudeModelId("explain")).toBe("anthropic/claude-sonnet-4.6");
+    vi.stubEnv("ANTHROPIC_MODEL", "claude-sonnet-4-5-20250929");
+    expect(gatewayClaudeModelId("explain")).toBe("anthropic/claude-sonnet-4.6");
+    vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
+    expect((claudeModel("explain") as { modelId: string }).modelId).toBe("claude-sonnet-4-6");
+  });
+
   it("tries the Gateway first on Vercel and wraps both routes", () => {
     vi.stubEnv("VERCEL", "1");
     vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
