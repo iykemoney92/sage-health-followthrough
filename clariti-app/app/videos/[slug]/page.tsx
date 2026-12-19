@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ClaritiShell } from "@/components/clariti-shell";
-import { VIDEOS, getVideo } from "@/lib/content/videos";
+import { VIDEOS, getVideo, videoObjectJsonLd } from "@/lib/content/videos";
 import { GuideCta, GuideFoot } from "../../guides/guide-parts";
 import "../../guides/guides.css";
 
@@ -42,22 +42,7 @@ export default async function VideoPage({ params }: Props) {
 
   const url = `${appUrl}/videos/${video.slug}`;
   const jsonLd = [
-    {
-      "@context": "https://schema.org",
-      "@type": "VideoObject",
-      name: video.title,
-      description: video.description,
-      thumbnailUrl: [video.poster],
-      uploadDate: video.uploadDate,
-      duration: video.isoDuration,
-      contentUrl: video.src,
-      ...(video.youtubeId ? { embedUrl: `https://www.youtube.com/embed/${video.youtubeId}` } : {}),
-      url,
-      inLanguage: "en",
-      publisher: { "@id": "https://zapxlabs.com/#organization", "@type": "Organization", name: "Zapx Labs", url: "https://zapxlabs.com" },
-      about: { "@id": `${appUrl}/#app` },
-      transcript: video.transcript.map((scene) => scene.text).join(" "),
-    },
+    videoObjectJsonLd(video, appUrl),
     {
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",

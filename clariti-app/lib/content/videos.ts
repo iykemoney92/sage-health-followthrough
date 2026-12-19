@@ -33,10 +33,37 @@ export type ClaritiVideo = {
   seconds: number;
   /** ISO 8601 duration for VideoObject. */
   isoDuration: string;
+  /**
+   * ISO 8601 datetime with timezone for VideoObject uploadDate and the video
+   * sitemap's video:publication_date (Google rejects date-only values).
+   */
   uploadDate: string;
   youtubeId?: string;
   transcriptKind: "narration" | "on-screen";
   transcript: VideoScene[];
+};
+
+/** Google VideoObject JSON-LD for a Clariti watch page. */
+export type ClaritiVideoObjectLd = {
+  "@context": "https://schema.org";
+  "@type": "VideoObject";
+  name: string;
+  description: string;
+  thumbnailUrl: string[];
+  uploadDate: string;
+  duration: string;
+  contentUrl: string;
+  embedUrl?: string;
+  url: string;
+  inLanguage: "en";
+  publisher: {
+    "@id": "https://zapxlabs.com/#organization";
+    "@type": "Organization";
+    name: "Zapx Labs";
+    url: "https://zapxlabs.com";
+  };
+  about: { "@id": string };
+  transcript: string;
 };
 
 export const VIDEOS: ClaritiVideo[] = [
@@ -52,7 +79,7 @@ export const VIDEOS: ClaritiVideo[] = [
     height: 1080,
     seconds: 91,
     isoDuration: "PT1M31S",
-    uploadDate: "2026-10-15",
+    uploadDate: "2026-10-15T12:00:00Z",
     youtubeId: "T0CN7Xuxv08",
     transcriptKind: "narration",
     transcript: [
@@ -104,7 +131,7 @@ export const VIDEOS: ClaritiVideo[] = [
     height: 1080,
     seconds: 29,
     isoDuration: "PT29S",
-    uploadDate: "2026-10-07",
+    uploadDate: "2026-10-07T12:00:00Z",
     youtubeId: "Nd-vnzhDxJ8",
     transcriptKind: "on-screen",
     transcript: [
@@ -138,4 +165,37 @@ export const VIDEOS: ClaritiVideo[] = [
 
 export function getVideo(slug: string) {
   return VIDEOS.find((video) => video.slug === slug);
+}
+
+/**
+ * Full VideoObject for a watch page (Google requires name, thumbnailUrl,
+ * uploadDate; description + contentUrl/embedUrl are recommended). Do not emit
+ * incomplete VideoObject stubs on listing pages — use ItemList links instead.
+ */
+export function videoObjectJsonLd(video: ClaritiVideo, appUrl: string): ClaritiVideoObjectLd {
+  const url = `${appUrl}/videos/${video.slug}`;
+  const jsonLd: ClaritiVideoObjectLd = {
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    name: video.title,
+    description: video.description,
+    thumbnailUrl: [video.poster],
+    uploadDate: video.uploadDate,
+    duration: video.isoDuration,
+    contentUrl: video.src,
+    url,
+    inLanguage: "en",
+    publisher: {
+      "@id": "https://zapxlabs.com/#organization",
+      "@type": "Organization",
+      name: "Zapx Labs",
+      url: "https://zapxlabs.com",
+    },
+    about: { "@id": `${appUrl}/#app` },
+    transcript: video.transcript.map((scene) => scene.text).join(" "),
+  };
+  if (video.youtubeId) {
+    jsonLd.embedUrl = `https://www.youtube.com/embed/${video.youtubeId}`;
+  }
+  return jsonLd;
 }
