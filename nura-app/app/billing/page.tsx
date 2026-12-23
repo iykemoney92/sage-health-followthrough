@@ -209,6 +209,7 @@ export default async function BillingPage({ searchParams }: BillingPageProps) {
               <PlatformCopy
                 web="Opens Stripe’s customer portal to update your card, download invoices, or cancel. Access stays until the current period ends."
                 native="Opens your Apple subscriptions, where you can change or cancel Nura Plus. Access stays until the current period ends."
+                android="Opens your Google Play subscriptions, where you can change or cancel Nura Plus. Access stays until the current period ends."
               />
             </p>
           ) : null}

@@ -14,6 +14,13 @@ export function useIsNativeShell() {
   return useSyncExternalStore(noopSubscribe, clientIsNative, serverIsNative);
 }
 
+const clientIsAndroid = () => Capacitor.getPlatform() === "android";
+
+/** True only inside the Android app, where purchases go through Google Play. */
+export function useIsAndroidShell() {
+  return useSyncExternalStore(noopSubscribe, clientIsAndroid, serverIsNative);
+}
+
 /**
  * Renders different copy depending on where the app is running.
  *
@@ -23,8 +30,20 @@ export function useIsNativeShell() {
  * account and manages cancellation in Settings. Telling an iOS user to
  * "add a card" is wrong, and App Review reads purchase copy closely, so the
  * two surfaces get their own sentences rather than one that is right for
- * neither.
+ * neither. `native` is the iPhone wording; pass `android` wherever it names
+ * Apple or the App Store, because Android buys through Google Play.
  */
-export function PlatformCopy({ web, native }: { web: React.ReactNode; native: React.ReactNode }) {
-  return <>{useIsNativeShell() ? native : web}</>;
+export function PlatformCopy({
+  web,
+  native,
+  android,
+}: {
+  web: React.ReactNode;
+  native: React.ReactNode;
+  android?: React.ReactNode;
+}) {
+  const isNative = useIsNativeShell();
+  const isAndroid = useIsAndroidShell();
+  if (isAndroid && android !== undefined) return <>{android}</>;
+  return <>{isNative ? native : web}</>;
 }

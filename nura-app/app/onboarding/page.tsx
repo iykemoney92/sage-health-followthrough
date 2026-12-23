@@ -180,6 +180,7 @@ function DesktopCopy({
                         key="after-checkin-copy"
                         web={`Start your ${CARD_TRIAL_DAYS}-day free trial to keep Nura checking in and following up. You won’t be charged for ${CARD_TRIAL_DAYS} days, and you can cancel anytime before then.`}
                         native={`Start your ${CARD_TRIAL_DAYS}-day free trial to keep Nura checking in and following up. Nothing is charged for ${CARD_TRIAL_DAYS} days, and you can cancel anytime in your Apple subscriptions.`}
+                        android={`Start your ${CARD_TRIAL_DAYS}-day free trial to keep Nura checking in and following up. Nothing is charged for ${CARD_TRIAL_DAYS} days, and you can cancel anytime in your Google Play subscriptions.`}
                       />,
                     ]
                   : gift
@@ -197,6 +198,7 @@ function DesktopCopy({
                         key="trial-copy"
                         web={`Add a card to unlock Nura fully. You won’t be charged for ${CARD_TRIAL_DAYS} days, and you can cancel anytime before then.`}
                         native={`Subscribe through the App Store to unlock Nura fully. The first ${CARD_TRIAL_DAYS} days are free, and you can cancel anytime before then in your Apple subscriptions.`}
+                        android={`Subscribe through Google Play to unlock Nura fully. The first ${CARD_TRIAL_DAYS} days are free, and you can cancel anytime before then in your Google Play subscriptions.`}
                       />,
                     ];
 
@@ -1362,6 +1364,7 @@ function OnboardingFlow() {
                           <PlatformCopy
                             web={`Add a card to keep Nura going after the trial. You won’t be charged for ${CARD_TRIAL_DAYS} days, and you can cancel anytime before then.`}
                             native={`Subscribe to Nura Plus through the App Store — the first ${CARD_TRIAL_DAYS} days are free, and you can cancel anytime before then.`}
+                            android={`Subscribe to Nura Plus through Google Play — the first ${CARD_TRIAL_DAYS} days are free, and you can cancel anytime before then.`}
                           />
                         )}
                   </p>
@@ -1387,6 +1390,7 @@ function OnboardingFlow() {
                         <PlatformCopy
                           web={`A card is required to start the trial — you won’t be charged until day ${CARD_TRIAL_DAYS + 1}.`}
                           native={`Billed to your Apple ID after the free trial — you won’t be charged until day ${CARD_TRIAL_DAYS + 1}. Cancel anytime in Settings › Apple ID › Subscriptions.`}
+                          android={`Billed to your Google Play account after the free trial — you won’t be charged until day ${CARD_TRIAL_DAYS + 1}. Cancel anytime in Google Play › Payments & subscriptions.`}
                         />
                       )}
                   </p>
