@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Browser } from "@capacitor/browser";
 import { CreditCard, RotateCcw } from "lucide-react";
+import { useIsAndroidShell } from "@/components/platform-copy";
 import { track } from "@/lib/analytics";
 import {
   configureNativePurchases,
@@ -39,6 +40,8 @@ export function NativeUpgrade({
   renewing: boolean;
 }) {
   const router = useRouter();
+  const isAndroid = useIsAndroidShell();
+  const store = isAndroid ? "google" : "apple";
   const [offer, setOffer] = useState<PlusOffer | null>(null);
   const [busy, setBusy] = useState<"purchase" | "restore" | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "info"; text: string } | null>(null);
@@ -92,7 +95,7 @@ export function NativeUpgrade({
     if (!offer) return;
     setMessage(null);
     setBusy("purchase");
-    track("checkout_start", { source: "billing", cta: renewing ? "renew_plus" : "upgrade_to_plus", store: "apple" });
+    track("checkout_start", { source: "billing", cta: renewing ? "renew_plus" : "upgrade_to_plus", store });
 
     const result = await purchasePlus(offer.package);
     setBusy(null);
@@ -104,10 +107,10 @@ export function NativeUpgrade({
       return;
     }
 
-    track("checkout_success", { store: "apple" });
+    track("checkout_success", { store });
     setMessage({ tone: "info", text: "You’re on Plus. Thanks for supporting Nura." });
     await unlock();
-  }, [offer, renewing, unlock]);
+  }, [offer, renewing, store, unlock]);
 
   const restore = useCallback(async () => {
     setMessage(null);
@@ -124,8 +127,8 @@ export function NativeUpgrade({
       await unlock();
       return;
     }
-    setMessage({ tone: "info", text: "No previous purchase found on this Apple Account." });
-  }, [unlock]);
+    setMessage({ tone: "info", text: `No previous purchase found on this ${isAndroid ? "Google Play account" : "Apple Account"}.` });
+  }, [isAndroid, unlock]);
 
   if (!offer) return null;
 
@@ -138,7 +141,7 @@ export function NativeUpgrade({
       <button type="button" className="primary-cta" onClick={() => void buy()} disabled={busy !== null}>
         <CreditCard />{" "}
         {busy === "purchase"
-          ? "Opening the App Store…"
+          ? isAndroid ? "Opening Google Play…" : "Opening the App Store…"
           : trial && !renewing
             ? `Start ${trial}`
             : `${renewing ? "Renew" : "Upgrade to"} Plus — ${pricePerPeriod}`}
@@ -152,19 +155,24 @@ export function NativeUpgrade({
           renewal sentence, which is Apple's standard wording. */}
       <p className="paywall-terms">
         {offer.title} · {trial ? `${trial}, then ` : ""}
-        {pricePerPeriod}. Billed to your Apple Account; renews automatically until cancelled at least 24 hours before
-        the period ends. Manage in Settings › Apple Account › Subscriptions.{" "}
-        <a
-          href={APPLE_STANDARD_EULA}
-          onClick={(event) => {
-            // Inside the shell an external page would replace the app with no
-            // way back, so it opens in the in-app browser sheet instead.
-            event.preventDefault();
-            void Browser.open({ url: APPLE_STANDARD_EULA });
-          }}
-        >
-          Terms of Use
-        </a>{" "}
+        {pricePerPeriod}. {isAndroid
+          ? "Billed to your Google Play account; renews automatically until cancelled. Cancel anytime in Google Play › Payments & subscriptions."
+          : "Billed to your Apple Account; renews automatically until cancelled at least 24 hours before the period ends. Manage in Settings › Apple Account › Subscriptions."}{" "}
+        {isAndroid ? (
+          <Link href="/terms">Terms of Use</Link>
+        ) : (
+          <a
+            href={APPLE_STANDARD_EULA}
+            onClick={(event) => {
+              // Inside the shell an external page would replace the app with no
+              // way back, so it opens in the in-app browser sheet instead.
+              event.preventDefault();
+              void Browser.open({ url: APPLE_STANDARD_EULA });
+            }}
+          >
+            Terms of Use
+          </a>
+        )}{" "}
         · <Link href="/privacy">Privacy Policy</Link>
       </p>
       {message && (
